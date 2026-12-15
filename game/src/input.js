@@ -1,7 +1,7 @@
 // Unified mouse, touch, and keyboard input handling for Lantern Cove.
 
 import { LEVELS, SCENE_H, SCENE_W } from './levels.js';
-import { inspectPoint, loadLevel, restartLevel, togglePause, useHint } from './state.js';
+import { describeQuadrant, inspectPoint, loadLevel, restartLevel, togglePause, useHint } from './state.js';
 
 const CURSOR_SPEED = 240; // logical scene pixels / sec
 const SLOW_FACTOR = 0.45;
@@ -56,8 +56,21 @@ export function createInput(canvas, layout, state, audio, onStateChange) {
       loadLevel(state, next);
       audio.playClick();
     } else if (action === 'hint') {
-      if (useHint(state)) audio.playHint();
-      else audio.playMiss();
+      const panelLabel = payload?.panelLabel ?? 'Panel B';
+      const hint = useHint(state, { panelLabel, source: payload?.source ?? 'button' });
+      if (hint) {
+        // Ensure HUD briefly displays the quadrant label (e.g. "top-left of Panel B")
+        const quadrant = hint.quadrant || describeQuadrant(hint.x, hint.y, panelLabel);
+        state.hintHudLabel = {
+          text: quadrant,
+          quadrant,
+          timer: hint.timer,
+          maxTimer: hint.maxTimer,
+        };
+        audio.playHint();
+      } else {
+        audio.playMiss();
+      }
     } else if (action === 'pause') {
       if (togglePause(state)) audio.playClick();
     } else if (action === 'restart') {
@@ -74,7 +87,7 @@ export function createInput(canvas, layout, state, audio, onStateChange) {
     const res = inspectPoint(state, sx, sy);
     if (res.outcome === 'found') {
       if (res.won) audio.playWin();
-      else audio.playFound(state.foundIds.size);
+      else audio.playFound(state.foundIds.size + Math.max(0, (res.streak || 1) - 1));
       onStateChange();
     } else if (res.outcome === 'miss') {
       audio.playMiss();
@@ -184,7 +197,7 @@ export function createInput(canvas, layout, state, audio, onStateChange) {
     }
 
     if (lower === 'h') {
-      triggerAction('hint');
+      triggerAction('hint', { source: 'keyboard', panelLabel: 'Panel B' });
     } else if (lower === 'r') {
       triggerAction('restart');
     } else if (lower === 'p' || key === 'Escape') {

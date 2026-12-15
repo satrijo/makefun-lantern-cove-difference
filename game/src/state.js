@@ -3,6 +3,7 @@
 import { LEVELS, SCENE_H, SCENE_W, diffCenter } from './levels.js';
 
 export const WRONG_PENALTY_SECONDS = 5;
+export const STREAK_WINDOW_SECONDS = 8;
 export const HINT_DURATION = 4.5;
 const STORAGE_KEY = 'lantern-cove-spot-best-v1';
 
@@ -31,10 +32,14 @@ export function createState() {
     foundAnim: new Map(), // diffId -> animation progress 0..1
     elapsed: 0,
     mistakes: 0,
+    streak: 0,
+    streakTimer: 0,
+    bestStreak: 0,
     hintsLeft: LEVELS[0].hints,
-    hint: null, // { diffId, x, y, timer, maxTimer }
+    hint: null, // { diffId, x, y, quadrant, timer, maxTimer }
+    hintHudLabel: null, // { text, quadrant, timer, maxTimer }
     shake: 0,
-    wrongMarks: [], // { x, y, life, maxLife }
+    wrongMarks: [], // { x, y, life, maxLife, penalty }
     sparkles: [], // { x, y, vx, vy, color, life, maxLife, size }
     toast: null, // { text, tone, timer }
     cursor: {
@@ -47,6 +52,7 @@ export function createState() {
     completedLevels: new Set(),
     bestTimes: loadBestTimes(),
     clock: 0,
+    ambientClock: 0,
     muted: false,
     demoFreeze: false,
     lastAnnouncement: '',
@@ -62,6 +68,31 @@ export function remainingCount(state) {
   return currentLevel(state).differences.length - state.foundIds.size;
 }
 
+/** Active combo streak (2+ consecutive finds within STREAK_WINDOW_SECONDS). */
+export function activeStreak(state) {
+  if (state.streak < 2) return 0;
+  if (state.streakTimer <= 0 && !state.demoFreeze) return 0;
+  return state.streak;
+}
+
+/** Seconds shaved off the next wrong-click penalty by an active streak (max 3s). */
+export function streakPenaltyReduction(state) {
+  const s = activeStreak(state);
+  return s >= 2 ? Math.min(3, s - 1) : 0;
+}
+
+/** Effective wrong-click penalty seconds after applying any active streak shield. */
+export function effectiveWrongPenalty(state) {
+  return Math.max(2, WRONG_PENALTY_SECONDS - streakPenaltyReduction(state));
+}
+
+/** Human-readable quadrant label for a logical scene point (e.g. "top-left of Panel B"). */
+export function describeQuadrant(x, y, panelLabel = 'Panel B') {
+  const vert = y < SCENE_H / 2 ? 'top' : 'bottom';
+  const horiz = x < SCENE_W / 2 ? 'left' : 'right';
+  return `${vert}-${horiz} of ${panelLabel}`;
+}
+
 export function loadLevel(state, index, announce = true) {
   const clamped = Math.max(0, Math.min(LEVELS.length - 1, index));
   state.levelIndex = clamped;
@@ -70,11 +101,16 @@ export function loadLevel(state, index, announce = true) {
   state.foundAnim = new Map();
   state.elapsed = 0;
   state.mistakes = 0;
+  state.streak = 0;
+  state.streakTimer = 0;
+  state.bestStreak = 0;
   state.hintsLeft = LEVELS[clamped].hints;
   state.hint = null;
+  state.hintHudLabel = null;
   state.shake = 0;
   state.wrongMarks = [];
   state.sparkles = [];
+  state.ambientClock = 0;
   state.demoFreeze = false;
   const lvl = LEVELS[clamped];
   if (announce) {
@@ -119,8 +155,10 @@ function hitTestDiff(diff, x, y) {
   return false;
 }
 
-function spawnSparkles(state, x, y, count = 16) {
-  const palette = ['#56e39f', '#ffd166', '#ffffff', '#72efdd'];
+function spawnSparkles(state, x, y, count = 16, onStreak = false) {
+  const palette = onStreak
+    ? ['#ff9f43', '#ffd166', '#56e39f', '#fff3b0']
+    : ['#56e39f', '#ffd166', '#ffffff', '#72efdd'];
   for (let i = 0; i < count; i++) {
     const angle = (i / count) * Math.PI * 2 + (i % 3) * 0.17;
     const speed = 38 + (i % 5) * 20;
@@ -139,7 +177,7 @@ function spawnSparkles(state, x, y, count = 16) {
 
 /**
  * Inspect scene coordinates (x, y) from either panel.
- * Returns { outcome: 'found' | 'already' | 'miss' | 'ignored', diff?, won? }.
+ * Returns { outcome: 'found' | 'already' | 'miss' | 'ignored', diff?, won?, streak?, penalty? }.
  */
 export function inspectPoint(state, x, y) {
   if (state.screen !== 'play') return { outcome: 'ignored' };
@@ -154,9 +192,23 @@ export function inspectPoint(state, x, y) {
       state.foundAnim.set(diff.id, 0);
       if (state.hint && state.hint.diffId === diff.id) {
         state.hint = null;
+        state.hintHudLabel = null;
       }
+
+      // Consecutive finds within STREAK_WINDOW_SECONDS (8s) build a combo streak
+      if (state.streak > 0 && state.streakTimer > 0) {
+        state.streak += 1;
+      } else {
+        state.streak = 1;
+      }
+      state.streakTimer = STREAK_WINDOW_SECONDS;
+      if (state.streak > state.bestStreak) {
+        state.bestStreak = state.streak;
+      }
+
+      const streakCount = activeStreak(state);
       const center = diffCenter(diff);
-      spawnSparkles(state, center.x, center.y, 18);
+      spawnSparkles(state, center.x, center.y, streakCount >= 2 ? 24 : 18, streakCount >= 2);
       const left = remainingCount(state);
 
       if (left === 0) {
@@ -170,12 +222,23 @@ export function inspectPoint(state, x, y) {
         state.screen = state.levelIndex === LEVELS.length - 1 ? 'all_win' : 'level_win';
         setToast(state, `All ${level.differences.length} differences spotted!`, 'success', 3.5);
         state.lastAnnouncement = `Level complete! Found all ${level.differences.length} differences in ${formatTime(state.elapsed)}.`;
-        return { outcome: 'found', diff, won: true };
+        return { outcome: 'found', diff, won: true, streak: state.streak };
       }
 
-      setToast(state, `Found: ${diff.label} (${left} left)`, 'success', 2.4);
-      state.lastAnnouncement = `Found ${diff.label}. ${left} remaining.`;
-      return { outcome: 'found', diff, won: false };
+      if (streakCount >= 2) {
+        const saved = streakPenaltyReduction(state);
+        setToast(
+          state,
+          `Found: ${diff.label} · ${streakCount}x Streak (-${saved}s miss penalty) · ${left} left`,
+          'success',
+          2.8,
+        );
+        state.lastAnnouncement = `Found ${diff.label}. ${streakCount}x streak active, miss penalty reduced by ${saved} seconds. ${left} remaining.`;
+      } else {
+        setToast(state, `Found: ${diff.label} (${left} left)`, 'success', 2.4);
+        state.lastAnnouncement = `Found ${diff.label}. ${left} remaining.`;
+      }
+      return { outcome: 'found', diff, won: false, streak: state.streak };
     }
   }
 
@@ -186,47 +249,84 @@ export function inspectPoint(state, x, y) {
     }
   }
 
-  // Wrong click: add time penalty, shake panels, show red X mark
+  // Wrong click: apply streak-reduced penalty if active, then reset streak
+  const reducedBy = streakPenaltyReduction(state);
+  const penalty = effectiveWrongPenalty(state);
   state.mistakes += 1;
-  state.elapsed += WRONG_PENALTY_SECONDS;
+  state.elapsed += penalty;
+  state.streak = 0;
+  state.streakTimer = 0;
   state.shake = 0.36;
-  state.wrongMarks.push({ x, y, life: 0.95, maxLife: 0.95 });
-  setToast(state, `Not a difference (+${WRONG_PENALTY_SECONDS}s penalty)`, 'error', 1.8);
-  state.lastAnnouncement = `Miss. Plus ${WRONG_PENALTY_SECONDS} seconds penalty.`;
-  return { outcome: 'miss' };
+  state.wrongMarks.push({ x, y, life: 0.95, maxLife: 0.95, penalty });
+  if (reducedBy > 0) {
+    setToast(state, `Not a difference (+${penalty}s penalty, streak saved -${reducedBy}s)`, 'error', 2.1);
+    state.lastAnnouncement = `Miss. Plus ${penalty} seconds penalty, reduced by ${reducedBy} seconds from your streak.`;
+  } else {
+    setToast(state, `Not a difference (+${penalty}s penalty)`, 'error', 1.8);
+    state.lastAnnouncement = `Miss. Plus ${penalty} seconds penalty.`;
+  }
+  return { outcome: 'miss', penalty };
 }
 
-/** Trigger a hint pulse on the first unfound difference. */
-export function useHint(state) {
-  if (state.screen !== 'play') return false;
+/**
+ * Trigger a hint pulse on the first unfound difference and briefly label its quadrant in the HUD.
+ * Returns the active hint object (truthy) or null if unavailable.
+ */
+export function useHint(state, options = {}) {
+  if (state.screen !== 'play') return null;
   state.demoFreeze = false;
-  if (state.hintsLeft <= 0) {
+  if (state.hintsLeft <= 0 && !state.hint) {
     setToast(state, 'No hints left on this level', 'warn', 2.0);
     state.lastAnnouncement = 'No hints remaining.';
-    return false;
+    return null;
   }
   const level = currentLevel(state);
   const nextDiff = level.differences.find((d) => !state.foundIds.has(d.id));
-  if (!nextDiff) return false;
+  if (!nextDiff) return null;
 
-  // If a hint is already pulsing on the same diff, don't spend another hint
+  const panelLabel = options.panelLabel ?? (options.panel === 'left' ? 'Panel A' : 'Panel B');
+  const center = diffCenter(nextDiff);
+  const quadrant = describeQuadrant(center.x, center.y, panelLabel);
+
+  // If a hint is already pulsing on the same diff, refresh timer & quadrant label without spending another hint
   if (state.hint && state.hint.diffId === nextDiff.id && state.hint.timer > 0.5) {
     state.hint.timer = HINT_DURATION;
-    return true;
+    state.hint.quadrant = quadrant;
+    state.hintHudLabel = {
+      text: quadrant,
+      quadrant,
+      timer: HINT_DURATION,
+      maxTimer: HINT_DURATION,
+    };
+    setToast(state, `Hint: check ${quadrant} (${state.hintsLeft} left)`, 'info', 2.6);
+    state.lastAnnouncement = `Hint active in ${quadrant}. ${state.hintsLeft} hints remaining.`;
+    return state.hint;
+  }
+
+  if (state.hintsLeft <= 0) {
+    setToast(state, 'No hints left on this level', 'warn', 2.0);
+    state.lastAnnouncement = 'No hints remaining.';
+    return null;
   }
 
   state.hintsLeft -= 1;
-  const center = diffCenter(nextDiff);
   state.hint = {
     diffId: nextDiff.id,
     x: center.x,
     y: center.y,
+    quadrant,
     timer: HINT_DURATION,
     maxTimer: HINT_DURATION,
   };
-  setToast(state, `Hint active — scan the pulsing golden ring (${state.hintsLeft} left)`, 'info', 2.6);
-  state.lastAnnouncement = `Hint activated. ${state.hintsLeft} hints remaining.`;
-  return true;
+  state.hintHudLabel = {
+    text: quadrant,
+    quadrant,
+    timer: HINT_DURATION,
+    maxTimer: HINT_DURATION,
+  };
+  setToast(state, `Hint: look in ${quadrant} (${state.hintsLeft} left)`, 'info', 2.8);
+  state.lastAnnouncement = `Hint activated: ${quadrant}. ${state.hintsLeft} hints remaining.`;
+  return state.hint;
 }
 
 /** Star rating (1-3) for level completion based on time & accuracy. */
@@ -242,20 +342,35 @@ export function stepState(state, dt) {
   const step = Math.min(dt, 0.05);
   state.clock += step;
 
-  if (state.screen === 'play' && !state.demoFreeze) {
+  const isRunning = state.screen === 'play' && !state.demoFreeze;
+
+  if (isRunning) {
     state.elapsed += step;
+    state.ambientClock += step;
+
+    if (state.streakTimer > 0) {
+      state.streakTimer = Math.max(0, state.streakTimer - step);
+      if (state.streakTimer === 0) {
+        state.streak = 0;
+      }
+    }
   }
 
   if (state.shake > 0) {
     state.shake = Math.max(0, state.shake - step);
   }
 
-  if (state.hint && !state.demoFreeze) {
+  if (state.hint && isRunning) {
     state.hint.timer -= step;
     if (state.hint.timer <= 0) state.hint = null;
   }
 
-  if (state.toast && !state.demoFreeze) {
+  if (state.hintHudLabel && isRunning) {
+    state.hintHudLabel.timer -= step;
+    if (state.hintHudLabel.timer <= 0) state.hintHudLabel = null;
+  }
+
+  if (state.toast && isRunning) {
     state.toast.timer -= step;
     if (state.toast.timer <= 0) state.toast = null;
   }
@@ -318,11 +433,15 @@ export function applyDemoQuery(state, search) {
     }
     state.elapsed = 54;
     state.mistakes = 1;
+    state.streak = 0;
+    state.streakTimer = 0;
+    state.bestStreak = 3;
     state.hintsLeft = 2;
     state.completedLevels.add(levelIdx);
     state.screen = 'level_win';
     state.demoFreeze = true;
     state.clock = 1.2;
+    state.ambientClock = 2.4;
     return true;
   }
 
@@ -344,7 +463,17 @@ export function applyDemoQuery(state, search) {
   state.mistakes = levelIdx === 0 ? 0 : 1;
   state.hintsLeft = showHint ? 2 : 3;
   state.clock = 0.85;
+  state.ambientClock = 1.8 + levelIdx * 1.1;
   state.demoFreeze = true;
+
+  // Deterministic combo streak for mid-game demo screenshots
+  const streakParam = params.get('streak');
+  const demoStreak = streakParam !== null
+    ? Math.max(0, Number(streakParam) || 0)
+    : (foundCount >= 4 ? 3 : foundCount >= 2 ? 2 : 0);
+  state.streak = demoStreak;
+  state.bestStreak = demoStreak;
+  state.streakTimer = demoStreak >= 2 ? 5.6 - levelIdx * 0.4 : 0;
 
   if (showHint) {
     // Prefer an unfound difference well separated from already-marked rings for clean visual clarity
@@ -358,14 +487,22 @@ export function applyDemoQuery(state, search) {
     }) ?? unfoundList[0];
     if (unfound) {
       const center = diffCenter(unfound);
+      const quadrant = describeQuadrant(center.x, center.y, 'Panel B');
       state.hint = {
         diffId: unfound.id,
         x: center.x,
         y: center.y,
+        quadrant,
         timer: 3.6,
         maxTimer: HINT_DURATION,
       };
-      setToast(state, 'Hint active — inspect the pulsing golden ring', 'info', 4);
+      state.hintHudLabel = {
+        text: quadrant,
+        quadrant,
+        timer: 3.6,
+        maxTimer: HINT_DURATION,
+      };
+      setToast(state, `Hint: look in ${quadrant} — inspect the pulsing golden ring`, 'info', 4);
     }
   } else {
     const left = remainingCount(state);

@@ -4,7 +4,15 @@ import { LEVELS, SCENE_H, SCENE_W, diffCenter } from './levels.js';
 import { drawFestivalScene } from './scene-festival.js';
 import { drawHarborScene } from './scene-harbor.js';
 import { drawStationScene } from './scene-station.js';
-import { computeStars, currentLevel, formatTime, remainingCount } from './state.js';
+import {
+  STREAK_WINDOW_SECONDS,
+  activeStreak,
+  computeStars,
+  currentLevel,
+  formatTime,
+  remainingCount,
+  streakPenaltyReduction,
+} from './state.js';
 import { roundRectPath } from './draw-helpers.js';
 
 const SCENE_DRAWERS = {
@@ -13,10 +21,68 @@ const SCENE_DRAWERS = {
   festival: drawFestivalScene,
 };
 
+const AMBIENT_THEMES = {
+  harbor: {
+    seed: 104729,
+    count: 20,
+    colors: ['#ffd97d', '#ffbe5c', '#fff3c4'],
+    glowRgb: '255, 212, 110',
+    baseAlpha: 0.72,
+  },
+  station: {
+    seed: 224737,
+    count: 16,
+    colors: ['#ffffff', '#e0f4ff', '#fff7cc'],
+    glowRgb: '225, 245, 255',
+    baseAlpha: 0.62,
+  },
+  festival: {
+    seed: 350377,
+    count: 24,
+    colors: ['#ffd166', '#ff9f68', '#fff0b3'],
+    glowRgb: '255, 198, 92',
+    baseAlpha: 0.78,
+  },
+};
+
+function makePrng(seed) {
+  let s = seed >>> 0;
+  return () => {
+    s = (s + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(s ^ (s >>> 15), 1 | s);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function buildAmbientParticles(levelId) {
+  const theme = AMBIENT_THEMES[levelId] || AMBIENT_THEMES.harbor;
+  const rand = makePrng(theme.seed);
+  const list = [];
+  for (let i = 0; i < theme.count; i++) {
+    list.push({
+      baseX: 18 + rand() * (SCENE_W - 36),
+      baseY: 20 + rand() * (SCENE_H - 40),
+      driftAmpX: 7 + rand() * 14,
+      driftAmpY: 4 + rand() * 10,
+      freqX: 0.35 + rand() * 0.5,
+      freqY: 0.42 + rand() * 0.55,
+      riseSpeed: 2.5 + rand() * 6.5,
+      phase: rand() * Math.PI * 2,
+      twinkleFreq: 1.15 + rand() * 1.35,
+      twinklePhase: rand() * Math.PI * 2,
+      radius: 1.45 + rand() * 1.35,
+      color: theme.colors[Math.floor(rand() * theme.colors.length)],
+    });
+  }
+  return { theme, particles: list };
+}
+
 const CACHE_SCALE = 2; // Render offscreen panels at 1200x900 for crisp HiDPI detail
 
 export function createRenderer() {
   const cache = new Map(); // levelId -> { left: HTMLCanvasElement, right: HTMLCanvasElement }
+  const ambientCache = new Map(); // levelId -> { theme, particles }
   const layout = {
     width: 1280,
     height: 720,
@@ -42,6 +108,41 @@ export function createRenderer() {
     const pair = { left: makePanel(false), right: makePanel(true) };
     cache.set(levelId, pair);
     return pair;
+  }
+
+  function getAmbientLayer(levelId) {
+    if (ambientCache.has(levelId)) return ambientCache.get(levelId);
+    const layer = buildAmbientParticles(levelId);
+    ambientCache.set(levelId, layer);
+    return layer;
+  }
+
+  function drawFlameIcon(ctx, cx, cy, scale, t) {
+    const flicker = Math.sin(t * 7.2) * 0.7;
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.scale(scale, scale);
+
+    // Outer orange-red flame
+    ctx.beginPath();
+    ctx.moveTo(0, -10);
+    ctx.bezierCurveTo(6.2 + flicker * 0.4, -4, 7.5, 3.5, 4.5, 7.8);
+    ctx.quadraticCurveTo(0, 10.5, -4.5, 7.8);
+    ctx.bezierCurveTo(-7.5, 3.5, -6.2 - flicker * 0.4, -4, 0, -10);
+    ctx.closePath();
+    ctx.fillStyle = '#ff7b39';
+    ctx.fill();
+
+    // Inner bright golden core
+    ctx.beginPath();
+    ctx.moveTo(0, -4.2);
+    ctx.bezierCurveTo(3.2, -0.4, 3.8, 4.0, 2.2, 6.4);
+    ctx.quadraticCurveTo(0, 8.0, -2.2, 6.4);
+    ctx.bezierCurveTo(-3.8, 4.0, -3.2, -0.4, 0, -4.2);
+    ctx.closePath();
+    ctx.fillStyle = '#ffe17d';
+    ctx.fill();
+    ctx.restore();
   }
 
   function computeLayout(width, height) {
@@ -252,9 +353,17 @@ export function createRenderer() {
     ctx.fillText(formatTime(state.elapsed), rx + timerW / 2, btnY + 25);
     rx -= 12;
 
-    // Prominent Remaining Differences Counter Pill (fills cleanly between tabs and timer)
-    const counterW = Math.max(150, Math.min(230, rx - cx - 10));
-    const counterX = Math.floor(cx + (rx - cx - counterW) / 2);
+    // Prominent Remaining Differences Counter Pill (+ optional Streak Flame Pill when active)
+    const streak = activeStreak(state);
+    const reduction = streakPenaltyReduction(state);
+    const showStreak = streak >= 2;
+    const midAvail = Math.max(150, rx - cx - 10);
+    const streakW = showStreak ? (midAvail >= 280 ? 94 : 82) : 0;
+    const streakGap = showStreak ? 10 : 0;
+    const counterW = Math.max(146, Math.min(224, midAvail - streakW - streakGap));
+    const groupW = counterW + streakGap + streakW;
+    const counterX = Math.floor(cx + (rx - cx - groupW) / 2);
+
     roundRectPath(ctx, counterX, btnY - 2, counterW, btnH + 4, 10);
     ctx.fillStyle = 'rgba(24, 42, 66, 0.95)';
     ctx.fill();
@@ -283,6 +392,152 @@ export function createRenderer() {
       ctx.arc(pipStartX + i * pipGap, pipY, isFound ? 4.2 : 3.4, 0, Math.PI * 2);
       ctx.fill();
     }
+
+    // Streak Flame Counter Pill (shown for consecutive finds within 8s)
+    if (showStreak) {
+      const sx = counterX + counterW + streakGap;
+      const sy = btnY - 2;
+      const sh = btnH + 4;
+      const timerRatio = Math.max(0, Math.min(1, state.streakTimer / STREAK_WINDOW_SECONDS));
+
+      roundRectPath(ctx, sx, sy, streakW, sh, 10);
+      const sBg = ctx.createLinearGradient(sx, sy, sx, sy + sh);
+      sBg.addColorStop(0, 'rgba(255, 134, 52, 0.28)');
+      sBg.addColorStop(1, 'rgba(180, 68, 24, 0.22)');
+      ctx.fillStyle = sBg;
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255, 166, 77, 0.85)';
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+
+      drawFlameIcon(ctx, sx + 17, sy + sh / 2 - 1, 0.95, state.ambientClock);
+
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#fff3d6';
+      ctx.font = '800 13.5px "Trebuchet MS", "Segoe UI", system-ui, sans-serif';
+      ctx.fillText(`${streak}x`, sx + 30, sy + 13);
+
+      ctx.fillStyle = '#ffb86c';
+      ctx.font = '700 9.5px "Trebuchet MS", "Segoe UI", system-ui, sans-serif';
+      ctx.fillText(`-${reduction}s PEN`, sx + 30, sy + 26);
+
+      // Subtle countdown bar along bottom of streak pill
+      const barPad = 8;
+      const barW = streakW - barPad * 2;
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+      ctx.fillRect(sx + barPad, sy + sh - 4.5, barW, 2.5);
+      ctx.fillStyle = '#ff9f43';
+      ctx.fillRect(sx + barPad, sy + sh - 4.5, barW * timerRatio, 2.5);
+    }
+
+    // Brief HUD Hint Quadrant Banner (e.g. "top-left of Panel B") docked cleanly under the HUD bar
+    if (state.hintHudLabel && state.screen === 'play') {
+      const fade = state.demoFreeze ? 1 : Math.max(0, Math.min(1, state.hintHudLabel.timer / 0.6));
+      const quadText = state.hintHudLabel.text;
+      ctx.save();
+      ctx.globalAlpha = fade;
+      ctx.font = '700 12.5px "Trebuchet MS", "Segoe UI", system-ui, sans-serif';
+      const quadW = ctx.measureText(quadText).width;
+      const tagW = 46;
+      const pillW = Math.ceil(tagW + quadW + 32);
+      const pillH = 28;
+      const topGap = layout.leftPanel.y - hudH;
+      const pillX = topGap >= 58
+        ? Math.floor((width - pillW) / 2)
+        : Math.floor(layout.rightPanel.x + (layout.rightPanel.w - pillW) / 2);
+      const pillY = topGap >= 58
+        ? Math.floor(hudH + (topGap - 20 - pillH) / 2)
+        : layout.rightPanel.y + 8;
+
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.42)';
+      ctx.shadowBlur = 12;
+      roundRectPath(ctx, pillX, pillY, pillW, pillH, 14);
+      ctx.fillStyle = 'rgba(24, 34, 54, 0.96)';
+      ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.strokeStyle = 'rgba(255, 209, 102, 0.78)';
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+
+      // Golden "HINT" tag chip on left
+      roundRectPath(ctx, pillX + 5, pillY + 4, tagW, pillH - 8, 10);
+      ctx.fillStyle = '#ffd166';
+      ctx.fill();
+      ctx.fillStyle = '#151f30';
+      ctx.font = '800 10.5px "Trebuchet MS", "Segoe UI", system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('HINT', pillX + 5 + tagW / 2, pillY + pillH / 2 + 0.5);
+
+      // Quadrant label text
+      ctx.fillStyle = '#fff5d6';
+      ctx.font = '700 12.5px "Trebuchet MS", "Segoe UI", system-ui, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText(quadText, pillX + 5 + tagW + 10, pillY + pillH / 2 + 0.5);
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  function drawPanelAmbientParticles(ctx, state, panelRect) {
+    const sx = panelRect.w / SCENE_W;
+    const sy = panelRect.h / SCENE_H;
+    const lvl = currentLevel(state);
+    const { theme, particles } = getAmbientLayer(lvl.id);
+    const t = state.ambientClock;
+
+    ctx.save();
+    ctx.beginPath();
+    roundRectPath(ctx, panelRect.x, panelRect.y, panelRect.w, panelRect.h, 8);
+    ctx.clip();
+    ctx.translate(panelRect.x, panelRect.y);
+    ctx.scale(sx, sy);
+
+    for (let i = 0; i < particles.length; i++) {
+      const p = particles[i];
+      const rawX = p.baseX + Math.sin(t * p.freqX + p.phase) * p.driftAmpX;
+      const rawY = p.baseY - t * p.riseSpeed + Math.cos(t * p.freqY + p.phase) * p.driftAmpY;
+      const x = ((rawX % SCENE_W) + SCENE_W) % SCENE_W;
+      const y = ((rawY % SCENE_H) + SCENE_H) % SCENE_H;
+
+      const twinkle = 0.25 + 0.75 * (0.5 + 0.5 * Math.sin(t * p.twinkleFreq + p.twinklePhase));
+      const alpha = theme.baseAlpha * twinkle;
+      const glowR = p.radius * 4.4;
+
+      // Soft ambient firefly glow halo
+      const grad = ctx.createRadialGradient(x, y, 0.2, x, y, glowR);
+      grad.addColorStop(0, `rgba(${theme.glowRgb}, ${(alpha * 0.72).toFixed(3)})`);
+      grad.addColorStop(0.45, `rgba(${theme.glowRgb}, ${(alpha * 0.24).toFixed(3)})`);
+      grad.addColorStop(1, `rgba(${theme.glowRgb}, 0)`);
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(x, y, glowR, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Bright particle core
+      ctx.globalAlpha = Math.min(1, alpha + 0.15);
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(x, y, p.radius, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Subtle 4-point sparkle glint on peak twinkle phase
+      if (twinkle > 0.78) {
+        const glint = p.radius * 2.4;
+        ctx.strokeStyle = p.color;
+        ctx.globalAlpha = (twinkle - 0.78) * 2.6;
+        ctx.lineWidth = 0.85;
+        ctx.beginPath();
+        ctx.moveTo(x - glint, y);
+        ctx.lineTo(x + glint, y);
+        ctx.moveTo(x, y - glint);
+        ctx.lineTo(x, y + glint);
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+    }
+
     ctx.restore();
   }
 
@@ -396,10 +651,11 @@ export function createRenderer() {
       ctx.stroke();
     }
 
-    // 3. Wrong-click feedback marks (red X + "+5s")
+    // 3. Wrong-click feedback marks (red X + dynamic "+Ns" penalty)
     for (const mark of state.wrongMarks) {
       const alpha = Math.max(0, Math.min(1, mark.life / mark.maxLife));
       const rise = (1 - alpha) * 16;
+      const penText = `+${mark.penalty ?? 5}s`;
       ctx.save();
       ctx.globalAlpha = alpha;
       ctx.strokeStyle = '#ff595e';
@@ -414,9 +670,9 @@ export function createRenderer() {
       ctx.fillStyle = '#1b1016';
       ctx.font = '800 13px "Trebuchet MS", "Segoe UI", sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText('+5s', mark.x + 1, mark.y - 15 - rise);
+      ctx.fillText(penText, mark.x + 1, mark.y - 15 - rise);
       ctx.fillStyle = '#ff8a8e';
-      ctx.fillText('+5s', mark.x, mark.y - 16 - rise);
+      ctx.fillText(penText, mark.x, mark.y - 16 - rise);
       ctx.restore();
     }
 
@@ -679,9 +935,10 @@ export function createRenderer() {
       ['SPOTTED', `${lvl.differences.length}/${lvl.differences.length}`],
       ['TIME', formatTime(state.elapsed)],
       ['MISTAKES', String(state.mistakes)],
+      ...(state.bestStreak >= 2 ? [['STREAK', `${state.bestStreak}x`]] : []),
       ['BEST', formatTime(state.bestTimes[lvl.id] ?? state.elapsed)],
     ];
-    const statW = 86;
+    const statW = stats.length === 5 ? 78 : 86;
     const statStartX = width / 2 - (stats.length * statW) / 2;
     for (let i = 0; i < stats.length; i++) {
       const sx = statStartX + i * statW + statW / 2;
@@ -773,6 +1030,10 @@ export function createRenderer() {
 
     drawClippedPanel(leftRect, bitmaps.left);
     drawClippedPanel(rightRect, bitmaps.right);
+
+    // Draw subtle deterministic firefly/sparkle particles identically over BOTH panels (pauses with game)
+    drawPanelAmbientParticles(ctx, state, leftRect);
+    drawPanelAmbientParticles(ctx, state, rightRect);
 
     // Draw synchronized markers, hint ring, wrong marks, sparkles & cursor on BOTH panels
     drawPanelMarkers(ctx, state, leftRect);
