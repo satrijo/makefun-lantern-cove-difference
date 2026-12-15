@@ -1,586 +1,852 @@
-// Level 3 Scene Renderer: Lantern Pier Festival (600 x 450).
-// Draws both left (original) and right (altered) variants with 9 explicit differences.
+// Level 3: Lantern Pier Festival — illustrated side-by-side scene for Lantern Cove.
 
 import {
   drawClockFace,
-  drawCrate,
   drawGlow,
   drawLantern,
   drawPerson,
+  drawPineTree,
   drawRidge,
   drawSignboard,
   drawStarfield,
   drawWaterRipples,
   drawWindow,
   fillSkyGradient,
-  roundRectPath,
+  makeRng,
 } from './draw-helpers.js';
 
 function drawSkyLantern(ctx, x, y, scale = 1) {
   ctx.save();
   ctx.translate(x, y);
   ctx.scale(scale, scale);
-  drawGlow(ctx, 0, 2, 28, 'rgba(255, 194, 96, 0.42)', 'rgba(255, 160, 60, 0)');
-  ctx.fillStyle = '#ffab52';
+
+  drawGlow(ctx, 0, 0, 26, 'rgba(255, 196, 86, 0.48)');
+
+  // Tapered paper lantern body
+  const grad = ctx.createRadialGradient(0, 2, 1, 0, 0, 12);
+  grad.addColorStop(0, '#fffbe0');
+  grad.addColorStop(0.55, '#ffb74d');
+  grad.addColorStop(1, '#d96828');
+  ctx.fillStyle = grad;
   ctx.beginPath();
-  ctx.moveTo(-7, -10);
-  ctx.quadraticCurveTo(0, -14, 7, -10);
-  ctx.lineTo(5.5, 8);
-  ctx.lineTo(-5.5, 8);
+  ctx.moveTo(-6, -10);
+  ctx.quadraticCurveTo(0, -13, 6, -10);
+  ctx.lineTo(8.5, 4);
+  ctx.quadraticCurveTo(0, 9, -8.5, 4);
   ctx.closePath();
   ctx.fill();
-  ctx.fillStyle = '#fff0b2';
+
+  // Warm inner flame mouth at bottom
+  ctx.fillStyle = '#fff5b8';
   ctx.beginPath();
-  ctx.ellipse(0, 3, 4.2, 5.2, 0, 0, Math.PI * 2);
+  ctx.ellipse(0, 5.5, 4.5, 1.8, 0, 0, Math.PI * 2);
   ctx.fill();
-  ctx.strokeStyle = '#995424';
+  ctx.restore();
+}
+
+function drawNightBackdrop(ctx, w, isRight) {
+  fillSkyGradient(ctx, w, 265, [
+    [0, '#091024'],
+    [0.36, '#132044'],
+    [0.72, '#1e2f5c'],
+    [1, '#2b3e6b'],
+  ]);
+
+  drawStarfield(ctx, w, 190, 68, 7703, ['#fff8de', '#cfe6ff', '#ffe0a3']);
+
+  // Luminous crescent moon in upper-left sky
+  drawGlow(ctx, 76, 56, 58, 'rgba(224, 238, 255, 0.32)');
+  ctx.save();
+  ctx.fillStyle = '#fff5d1';
+  ctx.beginPath();
+  ctx.arc(76, 56, 16, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#0d1734';
+  ctx.beginPath();
+  ctx.arc(83, 51, 14.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  // Distant moonlit coastal mountains across the bay
+  drawRidge(
+    ctx,
+    [
+      [0, 214],
+      [74, 184],
+      [154, 206],
+      [252, 188],
+      [348, 208],
+      [432, 182],
+      [524, 198],
+      [600, 188],
+    ],
+    275,
+    '#142140',
+    'rgba(148, 182, 232, 0.22)',
+  );
+
+  // Distant pine silhouettes on far cove shore
+  drawPineTree(ctx, 26, 236, 44, ['#0d182d', '#11203a', '#162847']);
+  drawPineTree(ctx, 56, 240, 36, ['#0d182d', '#11203a', '#162847']);
+  drawPineTree(ctx, 456, 234, 40, ['#0d182d', '#11203a', '#162847']);
+
+  // Drifting festival sky lanterns across the night sky (identical on both panels)
+  const lanterns = [
+    [138, 62, 0.82],
+    [262, 48, 0.72],
+    [288, 108, 0.65],
+    [412, 54, 0.85],
+    [452, 102, 0.68],
+    [544, 68, 0.78],
+    [170, 96, 0.58],
+  ];
+  for (const [lx, ly, ls] of lanterns) {
+    drawSkyLantern(ctx, lx, ly, ls);
+  }
+
+  // DIFFERENCE f1 (x: 342, y: 78, r: 24): Drifting sky lantern (missing on right panel)
+  if (!isRight) {
+    drawSkyLantern(ctx, 342, 78, 1.15);
+  }
+}
+
+function drawFestivalPavilion(ctx, isRight) {
+  const cx = 201;
+  const x = 136;
+  const w = 130;
+  const baseY = 294;
+
+  ctx.save();
+  // Warm ambient glow pouring from pavilion interior
+  drawGlow(ctx, cx, 244, 88, 'rgba(255, 196, 94, 0.34)');
+
+  // Pavilion wooden walls & shoji lantern panels
+  ctx.fillStyle = '#332528';
+  ctx.fillRect(x + 12, 206, w - 24, baseY - 206);
+
+  // Glowing golden lattice screens
+  drawWindow(ctx, x + 22, 224, 34, 48, {
+    glassTop: '#ffeb9e',
+    glassBottom: '#f29f42',
+    frameColor: '#4a2320',
+    sillColor: '#75332a',
+    panesX: 3,
+    panesY: 3,
+    glow: false,
+  });
+  drawWindow(ctx, x + 74, 224, 34, 48, {
+    glassTop: '#ffeb9e',
+    glassBottom: '#f29f42',
+    frameColor: '#4a2320',
+    sillColor: '#75332a',
+    panesX: 3,
+    panesY: 3,
+    glow: false,
+  });
+
+  // Crimson lacquer support pillars
+  ctx.fillStyle = '#a63232';
+  for (const px of [x + 12, x + 62, x + w - 18]) {
+    ctx.fillRect(px, 204, 6, baseY - 204);
+    ctx.fillStyle = '#d44942';
+    ctx.fillRect(px, 204, 2, baseY - 204);
+    ctx.fillStyle = '#a63232';
+  }
+
+  // Lower curved pavilion eave roof
+  ctx.fillStyle = '#24344d';
+  ctx.beginPath();
+  ctx.moveTo(x - 10, 208);
+  ctx.quadraticCurveTo(x + 14, 198, x + 24, 186);
+  ctx.lineTo(x + w - 24, 186);
+  ctx.quadraticCurveTo(x + w - 14, 198, x + w + 10, 208);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = '#e7b85a';
+  ctx.lineWidth = 1.6;
+  ctx.stroke();
+
+  // Upper clerestory tier
+  ctx.fillStyle = '#472a28';
+  ctx.fillRect(x + 28, 170, w - 56, 18);
+  ctx.fillStyle = '#ffd984';
+  ctx.fillRect(x + 36, 174, 22, 10);
+  ctx.fillRect(x + w - 58, 174, 22, 10);
+
+  // Upper curved pagoda roof peaking at (201, 148)
+  ctx.fillStyle = '#1f2d45';
+  ctx.beginPath();
+  ctx.moveTo(x + 12, 174);
+  ctx.quadraticCurveTo(x + 48, 166, cx, 147);
+  ctx.quadraticCurveTo(x + w - 48, 166, x + w - 12, 174);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = '#f2c15a';
+  ctx.lineWidth = 1.8;
+  ctx.stroke();
+
+  // DIFFERENCE f2 (x: 201, y: 136, r: 24): Pavilion roof finial
+  if (!isRight) {
+    // Left panel: gilded golden crescent-moon-and-orb finial
+    ctx.fillStyle = '#f7c948';
+    ctx.strokeStyle = '#f7c948';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(cx, 148);
+    ctx.lineTo(cx, 138);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(cx, 139, 4.2, 0, Math.PI * 2);
+    ctx.fill();
+    // Upward golden crescent horns
+    ctx.beginPath();
+    ctx.arc(cx, 130, 8.5, 0.15 * Math.PI, 0.85 * Math.PI);
+    ctx.stroke();
+    ctx.fillStyle = '#fff5be';
+    ctx.beginPath();
+    ctx.arc(cx, 129, 2.8, 0, Math.PI * 2);
+    ctx.fill();
+  } else {
+    // Right panel: crimson-and-gold 5-point festival star finial
+    ctx.strokeStyle = '#e7b85a';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.moveTo(cx, 148);
+    ctx.lineTo(cx, 136);
+    ctx.stroke();
+
+    ctx.fillStyle = '#ff4b5c';
+    ctx.strokeStyle = '#ffd166';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const a = -Math.PI / 2 + (i * Math.PI) / 5;
+      const r = i % 2 === 0 ? 10.5 : 4.6;
+      const px = cx + Math.cos(a) * r;
+      const py = 133 + Math.sin(a) * r;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  // Pavilion signboard
+  drawSignboard(ctx, cx - 41, 200, 82, 15, 'LANTERN PIER', '#5a1e20', '#f4c75d', '#fff4d4');
+
+  // Hanging lanterns under pavilion eaves
+  drawLantern(ctx, x + 6, 222, 6, '#ff6b4a', 'rgba(255, 130, 76, 0.55)');
+  drawLantern(ctx, x + w - 6, 222, 6, '#ff6b4a', 'rgba(255, 130, 76, 0.55)');
+  ctx.restore();
+}
+
+function drawTideTower(ctx, isRight) {
+  const x = 480;
+  const w = 60;
+  const baseY = 294;
+
+  ctx.save();
+  // Stone-and-timber tower body
+  const wallGrad = ctx.createLinearGradient(x, 140, x + w, 140);
+  wallGrad.addColorStop(0, '#4d5a73');
+  wallGrad.addColorStop(0.6, '#39455c');
+  wallGrad.addColorStop(1, '#283145');
+  ctx.fillStyle = wallGrad;
+  ctx.fillRect(x, 136, w, baseY - 136);
+
+  // Subtle horizontal stone seams
+  ctx.strokeStyle = 'rgba(15, 22, 36, 0.36)';
   ctx.lineWidth = 1;
-  ctx.strokeRect(-5, 7, 10, 2);
+  for (let sy = 148; sy < baseY; sy += 13) {
+    ctx.beginPath();
+    ctx.moveTo(x, sy);
+    ctx.lineTo(x + w, sy);
+    ctx.stroke();
+  }
+
+  // Timber eaves collar & pitched beacon roof
+  ctx.fillStyle = '#222b3d';
+  ctx.fillRect(x - 6, 130, w + 12, 8);
+
+  // Glowing upper beacon lantern room
+  drawGlow(ctx, x + w / 2, 114, 34, 'rgba(255, 214, 108, 0.45)');
+  ctx.fillStyle = '#ffe699';
+  ctx.fillRect(x + 16, 104, w - 32, 26);
+  ctx.strokeStyle = '#222b3d';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(x + 16, 104, w - 32, 26);
+  ctx.beginPath();
+  ctx.moveTo(x + w / 2, 104);
+  ctx.lineTo(x + w / 2, 130);
+  ctx.stroke();
+
+  // Curved pagoda beacon cap
+  ctx.fillStyle = '#2c5364';
+  ctx.beginPath();
+  ctx.moveTo(x + 4, 106);
+  ctx.quadraticCurveTo(x + w / 2, 74, x + w - 4, 106);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = '#f2c15a';
+  ctx.lineWidth = 1.4;
+  ctx.stroke();
+
+  // Arched wooden tower door at pier level
+  ctx.fillStyle = '#281d1c';
+  ctx.beginPath();
+  ctx.arc(x + w / 2, 262, 11, Math.PI, 0);
+  ctx.lineTo(x + w / 2 + 11, baseY);
+  ctx.lineTo(x + w / 2 - 11, baseY);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = '#6f7d96';
+  ctx.lineWidth = 1.6;
+  ctx.stroke();
+
+  // Tide plaque under dial
+  drawSignboard(ctx, x + 10, 200, 40, 13, 'TIDE', '#1d2a42', '#e5b95c', '#fff3cf');
+
+  // DIFFERENCE f3 (x: 510, y: 172, r: 26): Tide-gauge clock hand
+  const needleAngle = isRight ? Math.PI * 0.76 : -Math.PI * 0.24;
+  drawClockFace(ctx, 510, 172, 19, needleAngle, null, {
+    rimColor: '#e0b050',
+    faceColor: '#fff6df',
+    tickColor: '#1f2b40',
+    accentHand: '#d63939',
+    glow: true,
+  });
+  ctx.restore();
+}
+
+function drawTeaCart(ctx, isRight) {
+  const x = 312;
+  const w = 74;
+  const baseY = 296;
+
+  ctx.save();
+  // Rear wooden canopy supports
+  ctx.fillStyle = '#5c3422';
+  ctx.fillRect(x + 6, 232, 4.5, baseY - 232);
+  ctx.fillRect(x + w - 10.5, 232, 4.5, baseY - 232);
+
+  // Vendor standing behind tea cart
+  drawPerson(ctx, x + 50, baseY - 6, {
+    scale: 0.78,
+    coatColor: '#315d6b',
+    scarfColor: '#f7c948',
+    hairColor: '#1d1a24',
+  });
+
+  // Curved lacquered cart roof
+  ctx.fillStyle = '#7c2529';
+  ctx.beginPath();
+  ctx.moveTo(x - 6, 236);
+  ctx.quadraticCurveTo(x + w / 2, 220, x + w + 6, 236);
+  ctx.lineTo(x + w + 2, 241);
+  ctx.lineTo(x - 2, 241);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = '#f2c15a';
+  ctx.lineWidth = 1.3;
+  ctx.stroke();
+
+  // Cart wooden counter body
+  ctx.fillStyle = '#78442a';
+  ctx.fillRect(x + 4, 266, w - 8, 22);
+  ctx.strokeStyle = '#3f2113';
+  ctx.lineWidth = 1.3;
+  ctx.strokeRect(x + 4, 266, w - 8, 22);
+
+  // Steaming copper kettle & cups on counter
+  ctx.fillStyle = '#d48244';
+  ctx.beginPath();
+  ctx.arc(x + 22, 262, 5.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+  ctx.lineWidth = 1.1;
+  ctx.beginPath();
+  ctx.moveTo(x + 22, 255);
+  ctx.quadraticCurveTo(x + 25, 250, x + 21, 246);
+  ctx.stroke();
+  ctx.fillStyle = '#f6ecd6';
+  ctx.fillRect(x + 34, 261, 5, 5);
+  ctx.fillRect(x + 42, 261, 5, 5);
+
+  drawSignboard(ctx, x + 13, 270, 48, 13, 'HOT TEA', '#3e1e1c', '#f0bf5a', '#fff2cf');
+
+  // Spoked wooden cart wheels
+  for (const wx of [x + 18, x + w - 18]) {
+    ctx.strokeStyle = '#3a2216';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.arc(wx, baseY - 4, 9, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(wx - 8, baseY - 4);
+    ctx.lineTo(wx + 8, baseY - 4);
+    ctx.moveTo(wx, baseY - 12);
+    ctx.lineTo(wx, baseY + 4);
+    ctx.stroke();
+  }
+
+  // DIFFERENCE f4 (x: 342, y: 248, r: 23): Tea cart lantern color
+  const lanternBody = isRight ? '#2de8e0' : '#ff3d4f';
+  const lanternGlow = isRight ? 'rgba(56, 240, 232, 0.65)' : 'rgba(255, 76, 92, 0.65)';
+  drawLantern(ctx, 342, 248, 7.6, lanternBody, lanternGlow, 'oval');
   ctx.restore();
 }
 
 function drawOwl(ctx, x, y) {
   ctx.save();
   ctx.translate(x, y);
-  // Body
-  ctx.fillStyle = '#8b6852';
+
+  // Tail feathers
+  ctx.fillStyle = '#6c513e';
   ctx.beginPath();
-  ctx.ellipse(0, 2, 7.5, 9.5, 0, 0, Math.PI * 2);
-  ctx.fill();
-  // Cream belly feathers
-  ctx.fillStyle = '#e5d4be';
-  ctx.beginPath();
-  ctx.ellipse(0, 4, 4.8, 6.2, 0, 0, Math.PI * 2);
-  ctx.fill();
-  // Ear tufts
-  ctx.fillStyle = '#6f503c';
-  ctx.beginPath();
-  ctx.moveTo(-6, -5);
-  ctx.lineTo(-8, -12);
-  ctx.lineTo(-2, -7);
-  ctx.moveTo(6, -5);
-  ctx.lineTo(8, -12);
-  ctx.lineTo(2, -7);
-  ctx.fill();
-  // Head
-  ctx.fillStyle = '#8b6852';
-  ctx.beginPath();
-  ctx.arc(0, -5, 6.2, 0, Math.PI * 2);
-  ctx.fill();
-  // Big golden eyes
-  ctx.fillStyle = '#ffd55a';
-  ctx.beginPath();
-  ctx.arc(-2.5, -5.2, 2.3, 0, Math.PI * 2);
-  ctx.arc(2.5, -5.2, 2.3, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = '#18141c';
-  ctx.beginPath();
-  ctx.arc(-2.5, -5.2, 1.1, 0, Math.PI * 2);
-  ctx.arc(2.5, -5.2, 1.1, 0, Math.PI * 2);
-  ctx.fill();
-  // Beak
-  ctx.fillStyle = '#f2a438';
-  ctx.beginPath();
-  ctx.moveTo(-1.5, -3.5);
-  ctx.lineTo(1.5, -3.5);
-  ctx.lineTo(0, -1);
+  ctx.moveTo(-4, 7);
+  ctx.lineTo(0, 15);
+  ctx.lineTo(4, 7);
   ctx.closePath();
   ctx.fill();
+
+  // Plump tawny owl body
+  ctx.fillStyle = '#9c785c';
+  ctx.beginPath();
+  ctx.ellipse(0, 2, 8.8, 10.2, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Cream speckled belly
+  ctx.fillStyle = '#efe2ce';
+  ctx.beginPath();
+  ctx.ellipse(0, 4, 5.2, 6.5, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Folded darker wings
+  ctx.fillStyle = '#6e4e3a';
+  ctx.beginPath();
+  ctx.ellipse(-7.5, 3, 2.8, 7.5, 0.2, 0, Math.PI * 2);
+  ctx.ellipse(7.5, 3, 2.8, 7.5, -0.2, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Round owl head & ear tufts
+  ctx.fillStyle = '#a88466';
+  ctx.beginPath();
+  ctx.arc(0, -6.5, 7.2, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(-6.8, -10.5);
+  ctx.lineTo(-8.5, -15.5);
+  ctx.lineTo(-2.8, -12.5);
+  ctx.moveTo(6.8, -10.5);
+  ctx.lineTo(8.5, -15.5);
+  ctx.lineTo(2.8, -12.5);
+  ctx.fill();
+
+  // Bright golden owl eyes
+  ctx.fillStyle = '#ffd166';
+  ctx.beginPath();
+  ctx.arc(-2.8, -6.8, 2.6, 0, Math.PI * 2);
+  ctx.arc(2.8, -6.8, 2.6, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#141923';
+  ctx.beginPath();
+  ctx.arc(-2.8, -6.8, 1.25, 0, Math.PI * 2);
+  ctx.arc(2.8, -6.8, 1.25, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Hooked beak & talons
+  ctx.fillStyle = '#e8a838';
+  ctx.beginPath();
+  ctx.moveTo(-1.8, -4.5);
+  ctx.lineTo(1.8, -4.5);
+  ctx.lineTo(0, -1.5);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillRect(-3.8, 11, 2.4, 2);
+  ctx.fillRect(1.4, 11, 2.4, 2);
   ctx.restore();
 }
 
-function drawLotusLantern(ctx, x, y) {
+function drawPinwheel(ctx, x, y) {
   ctx.save();
-  ctx.translate(x, y);
-  drawGlow(ctx, 0, -2, 24, 'rgba(255, 175, 130, 0.45)', 'rgba(255, 150, 110, 0)');
-  // Water reflection
-  ctx.fillStyle = 'rgba(255, 190, 120, 0.35)';
+  // Stick held from child's hand
+  ctx.strokeStyle = '#e5cfa4';
+  ctx.lineWidth = 1.8;
   ctx.beginPath();
-  ctx.ellipse(0, 7, 13, 3.5, 0, 0, Math.PI * 2);
-  ctx.fill();
-  // Lily pad
-  ctx.fillStyle = '#24594c';
-  ctx.beginPath();
-  ctx.ellipse(0, 3, 12, 4, 0, 0, Math.PI * 2);
-  ctx.fill();
-  // Pink petals
-  ctx.fillStyle = '#f58ca8';
-  for (let i = -2; i <= 2; i++) {
-    ctx.beginPath();
-    ctx.ellipse(i * 3.4, -1 - (2 - Math.abs(i)) * 1.1, 3.6, 6, i * 0.28, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  // Inner flame
-  ctx.fillStyle = '#fff2a8';
-  ctx.beginPath();
-  ctx.ellipse(0, -4, 2.6, 4.2, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
-}
-
-function drawSleepingFox(ctx, x, y) {
-  ctx.save();
-  ctx.translate(x, y);
-  // Curled reddish body
-  ctx.fillStyle = '#d96934';
-  ctx.beginPath();
-  ctx.ellipse(0, 2, 11, 6.5, 0, 0, Math.PI * 2);
-  ctx.fill();
-  // Fluffy tail with white tip
-  ctx.beginPath();
-  ctx.ellipse(6, 5, 8, 4.2, -0.2, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = '#f6efe4';
-  ctx.beginPath();
-  ctx.ellipse(12, 4, 4, 2.8, -0.2, 0, Math.PI * 2);
-  ctx.fill();
-  // Head & ears
-  ctx.fillStyle = '#e0723b';
-  ctx.beginPath();
-  ctx.arc(-6, -1, 5.2, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.beginPath();
-  ctx.moveTo(-10, -4);
-  ctx.lineTo(-10, -10);
-  ctx.lineTo(-6, -6);
-  ctx.moveTo(-3, -4);
-  ctx.lineTo(-2, -10);
-  ctx.lineTo(-6, -6);
-  ctx.fill();
-  // Closed eyes
-  ctx.strokeStyle = '#2d1c16';
-  ctx.lineWidth = 1.1;
-  ctx.beginPath();
-  ctx.moveTo(-8.5, -1);
-  ctx.lineTo(-6, -1);
-  ctx.stroke();
-  ctx.restore();
-}
-
-export function drawFestivalScene(ctx, w, h, isRight) {
-  // 1. Deep starlit festival night sky
-  fillSkyGradient(ctx, 0, 0, w, 250, [
-    [0.0, '#090e24'],
-    [0.42, '#16214a'],
-    [0.78, '#2b3669'],
-    [1.0, '#4f406b'],
-  ]);
-  drawStarfield(ctx, 0, 0, w, 190, 95, 909, 0.92);
-
-  // Full harvest moon (top-left)
-  ctx.save();
-  drawGlow(ctx, 108, 72, 78, 'rgba(255, 236, 175, 0.34)', 'rgba(255, 224, 150, 0)');
-  ctx.fillStyle = '#fff1c7';
-  ctx.beginPath();
-  ctx.arc(108, 72, 30, 0, Math.PI * 2);
-  ctx.fill();
-  // Subtle moon craters
-  ctx.fillStyle = 'rgba(218, 192, 138, 0.45)';
-  ctx.beginPath();
-  ctx.arc(98, 66, 6, 0, Math.PI * 2);
-  ctx.arc(116, 78, 8, 0, Math.PI * 2);
-  ctx.arc(112, 58, 4, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
-
-  // Drifting glowing sky lanterns
-  drawSkyLantern(ctx, 258, 56, 0.85);
-  drawSkyLantern(ctx, 434, 62, 0.95);
-  drawSkyLantern(ctx, 514, 92, 0.72);
-  drawSkyLantern(ctx, 176, 94, 0.68);
-  // DIFF f1: Upper-center drifting sky lantern (present on Left, missing on Right)
-  if (!isRight) {
-    drawSkyLantern(ctx, 342, 78, 1.05);
-  }
-
-  // 2. Distant bay silhouettes & pagoda horizon
-  drawRidge(
-    ctx,
-    [[0, 222], [85, 198], [190, 214], [310, 196], [420, 214], [520, 194], [600, 210]],
-    265,
-    '#1b2345',
-  );
-  // Subtle distant island shoreline lights
-  for (const [lx, ly] of [[42, 226], [62, 228], [308, 222], [326, 225], [344, 224]]) {
-    drawGlow(ctx, lx, ly, 8, 'rgba(255, 210, 120, 0.55)', 'rgba(255, 200, 100, 0)');
-  }
-
-  // 3. Dark reflective night bay water
-  fillSkyGradient(ctx, 0, 240, w, h - 240, [
-    [0.0, '#162040'],
-    [0.38, '#101b38'],
-    [0.75, '#0b142c'],
-    [1.0, '#080f22'],
-  ]);
-
-  // 4. Ornate Waterfront Festival Pavilion / Bandstand (center-left)
-  ctx.save();
-  // Warm illuminated interior glow
-  drawGlow(ctx, 201, 244, 78, 'rgba(255, 196, 108, 0.32)', 'rgba(255, 170, 80, 0)');
-  // Stone platform base
-  ctx.fillStyle = '#484a5e';
-  ctx.fillRect(130, 282, 142, 14);
-  // Back lattice screen
-  ctx.fillStyle = '#2d243b';
-  ctx.fillRect(142, 206, 118, 76);
-  ctx.fillStyle = 'rgba(255, 208, 126, 0.25)';
-  ctx.fillRect(150, 212, 102, 58);
-  // Red lacquer pillars
-  ctx.fillStyle = '#b6393c';
-  for (const px of [140, 176, 222, 256]) {
-    ctx.fillRect(px, 198, 7, 86);
-  }
-  // Curved upturned pavilion roof (two-tier)
-  ctx.fillStyle = '#23304d';
-  ctx.beginPath();
-  ctx.moveTo(114, 204);
-  ctx.quadraticCurveTo(156, 194, 201, 148);
-  ctx.quadraticCurveTo(246, 194, 288, 204);
-  ctx.lineTo(274, 212);
-  ctx.lineTo(128, 212);
-  ctx.closePath();
-  ctx.fill();
-  // Gold roof ridge trim
-  ctx.strokeStyle = '#e5b85c';
-  ctx.lineWidth = 2.4;
-  ctx.beginPath();
-  ctx.moveTo(116, 204);
-  ctx.quadraticCurveTo(158, 192, 201, 148);
-  ctx.quadraticCurveTo(244, 192, 286, 204);
+  ctx.moveTo(x - 10, y + 14);
+  ctx.lineTo(x, y);
   ctx.stroke();
 
-  // DIFF f2: Pavilion roof finial (golden orb on Left vs crescent moon on Right)
-  ctx.fillStyle = '#f5ca5c';
-  if (!isRight) {
-    ctx.fillRect(199, 138, 4, 12);
+  // 4 bright alternating pinwheel vanes
+  const blades = ['#ff595e', '#ffd166', '#38e8b0', '#58a6ff'];
+  for (let i = 0; i < 4; i++) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate((i * Math.PI) / 2 + 0.25);
+    ctx.fillStyle = blades[i];
     ctx.beginPath();
-    ctx.arc(201, 134, 8, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#fff4c2';
-    ctx.beginPath();
-    ctx.arc(199, 132, 2.5, 0, Math.PI * 2);
-    ctx.fill();
-  } else {
-    ctx.fillRect(199, 140, 4, 10);
-    ctx.beginPath();
-    ctx.arc(201, 133, 9, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#1b2754';
-    ctx.beginPath();
-    ctx.arc(205, 130, 7.5, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  // Hanging red lanterns under pavilion eaves
-  for (const lx of [136, 168, 201, 234, 266]) {
-    drawLantern(ctx, lx, 218, 4.8, '#eb544d', 'rgba(255, 120, 80, 0.45)');
-  }
-  // Violinist performing inside pavilion
-  drawPerson(ctx, 201, 264, { coat: '#364b75', pants: '#1f2842', hat: '#263454', scarf: '#f2c252', scale: 0.92 });
-  // Violin & bow
-  ctx.fillStyle = '#b45c2a';
-  ctx.beginPath();
-  ctx.ellipse(208, 258, 5, 3, -0.35, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = '#f0dec0';
-  ctx.lineWidth = 1.2;
-  ctx.beginPath();
-  ctx.moveTo(204, 254);
-  ctx.lineTo(216, 263);
-  ctx.stroke();
-  ctx.restore();
-
-  // 5. Clockwork Tide-Gauge Tower (right waterfront)
-  ctx.save();
-  // Tower masonry body
-  ctx.fillStyle = '#3c4563';
-  ctx.fillRect(472, 134, 76, 164);
-  // Warm stone corner quoins
-  ctx.fillStyle = '#535e82';
-  for (let qy = 140; qy < 292; qy += 16) {
-    ctx.fillRect(472, qy, 8, 9);
-    ctx.fillRect(540, qy, 8, 9);
-  }
-  // Pointed copper dome roof
-  ctx.fillStyle = '#2d6368';
-  ctx.beginPath();
-  ctx.moveTo(464, 136);
-  ctx.quadraticCurveTo(510, 86, 556, 136);
-  ctx.closePath();
-  ctx.fill();
-  // Finial spire
-  ctx.strokeStyle = '#e5be62';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(510, 108);
-  ctx.lineTo(510, 88);
-  ctx.stroke();
-  // Illuminated Tide-Gauge Clock Dial
-  // DIFF f3: Tide clock hands (2:00 on Left vs 7:30 on Right)
-  if (!isRight) {
-    drawClockFace(ctx, 510, 172, 22, -Math.PI / 6, -Math.PI / 2, {
-      rim: '#e2b659',
-      face: '#fff4d4',
-      hand: '#1a2340',
-      glow: true,
-    });
-  } else {
-    drawClockFace(ctx, 510, 172, 22, (Math.PI * 3) / 4, Math.PI / 2, {
-      rim: '#e2b659',
-      face: '#fff4d4',
-      hand: '#1a2340',
-      glow: true,
-    });
-  }
-  // Warm arched tower window below clock
-  drawWindow(ctx, 495, 220, 30, 38, { arched: true, glass: '#ffce6e', lit: true });
-  ctx.restore();
-
-  // 6. Festival Tea & Bao Cart (center-right)
-  ctx.save();
-  // Cart canopy posts
-  ctx.fillStyle = '#5e3b2c';
-  ctx.fillRect(334, 232, 5, 64);
-  ctx.fillRect(422, 232, 5, 64);
-  // Curved striped canopy
-  ctx.fillStyle = '#9c363e';
-  ctx.beginPath();
-  ctx.moveTo(324, 236);
-  ctx.quadraticCurveTo(380, 214, 436, 236);
-  ctx.lineTo(432, 244);
-  ctx.lineTo(328, 244);
-  ctx.closePath();
-  ctx.fill();
-  // Cart wooden body
-  ctx.fillStyle = '#8b5739';
-  ctx.fillRect(332, 264, 96, 32);
-  ctx.fillStyle = '#a86e48';
-  ctx.fillRect(328, 260, 104, 6);
-  // Steaming bamboo baskets on counter
-  ctx.fillStyle = '#d6b072';
-  ctx.fillRect(374, 248, 22, 12);
-  ctx.fillRect(400, 251, 18, 9);
-  ctx.strokeStyle = 'rgba(240, 245, 255, 0.45)';
-  ctx.lineWidth = 1.4;
-  ctx.beginPath();
-  ctx.moveTo(382, 246);
-  ctx.quadraticCurveTo(379, 238, 385, 234);
-  ctx.moveTo(390, 246);
-  ctx.quadraticCurveTo(393, 238, 388, 233);
-  ctx.stroke();
-  // Signboard "TEA"
-  drawSignboard(ctx, 380, 279, 44, 15, '#262033', '#e8be66', '#fcecc9', 'TEA');
-  // Cart wheels
-  ctx.strokeStyle = '#472c1e';
-  ctx.lineWidth = 2.6;
-  ctx.beginPath();
-  ctx.arc(350, 294, 11, 0, Math.PI * 2);
-  ctx.arc(412, 294, 11, 0, Math.PI * 2);
-  ctx.stroke();
-
-  // DIFF f4: Tea cart hanging lantern color (crimson-amber on Left vs glowing jade-teal on Right)
-  if (!isRight) {
-    drawLantern(ctx, 342, 248, 6.2, '#f26a44', 'rgba(255, 140, 82, 0.55)');
-  } else {
-    drawLantern(ctx, 342, 248, 6.2, '#35d0a8', 'rgba(65, 232, 185, 0.55)');
-  }
-  ctx.restore();
-
-  // 7. Waterfront Timber Boardwalk, Railing & Characters
-  ctx.save();
-  // Boardwalk deck
-  ctx.fillStyle = '#533b32';
-  ctx.fillRect(0, 294, w, 34);
-  ctx.strokeStyle = '#382620';
-  ctx.lineWidth = 1.3;
-  for (let bx = 8; bx < w; bx += 14) {
-    ctx.beginPath();
-    ctx.moveTo(bx, 294);
-    ctx.lineTo(bx, 328);
-    ctx.stroke();
-  }
-  // Pier edge beam & dark pilings
-  ctx.fillStyle = '#3a2720';
-  ctx.fillRect(0, 326, w, 8);
-  for (const px of [44, 148, 260, 368, 466, 560]) {
-    ctx.fillRect(px, 332, 8, 22);
-  }
-  // Wooden railing & carved lantern posts
-  ctx.fillStyle = '#6c493a';
-  ctx.fillRect(0, 290, 126, 4);
-  ctx.fillRect(286, 290, 36, 4);
-  ctx.fillRect(448, 290, 152, 4);
-  for (const px of [62, 292, 456, 558]) {
-    ctx.fillStyle = '#7b5342';
-    ctx.fillRect(px, 282, 8, 24);
-    ctx.fillStyle = '#996a54';
-    ctx.fillRect(px - 2, 280, 12, 4);
-  }
-
-  // Crate beside left pier post
-  drawCrate(ctx, 90, 294, 24, 20, '#8d603a');
-
-  // DIFF f6: Perched owl on left pier post (Left) vs hopped onto crate beside it (Right)
-  if (!isRight) {
-    drawOwl(ctx, 66, 272);
-  } else {
-    drawOwl(ctx, 102, 286);
-  }
-
-  // Sleeping red fox curled beside tea cart
-  drawSleepingFox(ctx, 434, 304);
-
-  // Child standing on boardwalk watching the lanterns
-  drawPerson(ctx, 270, 304, { coat: '#4986b8', pants: '#273552', hat: '#d65252', scarf: '#f4d35e', scale: 0.78 });
-
-  // DIFF f5: Colorful spinning pinwheel held by child (present on Left, missing on Right)
-  if (!isRight) {
-    ctx.strokeStyle = '#d9c6a3';
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.moveTo(276, 302);
-    ctx.lineTo(284, 274);
-    ctx.stroke();
-    const blades = ['#ff6b6b', '#ffd93d', '#4ecdc4', '#a685e2'];
-    for (let i = 0; i < 4; i++) {
-      ctx.save();
-      ctx.translate(284, 274);
-      ctx.rotate((i * Math.PI) / 2 + 0.35);
-      ctx.fillStyle = blades[i];
-      ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.lineTo(8, -3);
-      ctx.lineTo(6, 5);
-      ctx.closePath();
-      ctx.fill();
-      ctx.restore();
-    }
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.arc(284, 274, 2, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  // DIFF f9: Glowing crimson star lantern perched atop rightmost pier post (present on Left, missing on Right)
-  if (!isRight) {
-    ctx.strokeStyle = '#e2be6d';
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.moveTo(562, 280);
-    ctx.lineTo(562, 266);
-    ctx.stroke();
-    drawGlow(ctx, 562, 272, 26, 'rgba(255, 110, 95, 0.55)', 'rgba(255, 90, 75, 0)');
-    ctx.fillStyle = '#ff6b5c';
-    ctx.beginPath();
-    for (let i = 0; i < 10; i++) {
-      const r = i % 2 === 0 ? 11 : 5;
-      const a = (i * Math.PI) / 5 - Math.PI / 2;
-      const px = 562 + Math.cos(a) * r;
-      const py = 272 + Math.sin(a) * r;
-      if (i === 0) ctx.moveTo(px, py);
-      else ctx.lineTo(px, py);
-    }
+    ctx.moveTo(0, 0);
+    ctx.lineTo(11, -2);
+    ctx.quadraticCurveTo(9, -10, 0, -9);
     ctx.closePath();
     ctx.fill();
-    ctx.fillStyle = '#ffe99e';
-    ctx.beginPath();
-    ctx.arc(562, 272, 3.2, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.restore();
   }
-  ctx.restore();
 
-  // 8. Shimmering night water reflections & ripples
-  ctx.save();
-  // Moon reflection column
-  ctx.fillStyle = 'rgba(255, 238, 180, 0.14)';
-  ctx.fillRect(88, 336, 44, 108);
-  // Pavilion warm reflection
-  ctx.fillStyle = 'rgba(255, 160, 88, 0.14)';
-  ctx.fillRect(156, 336, 98, 92);
-  // Tower reflection
-  ctx.fillStyle = 'rgba(255, 206, 112, 0.15)';
-  ctx.fillRect(486, 336, 50, 96);
-  drawWaterRipples(ctx, 8, 336, w - 16, h - 344, 62, 912, 'rgba(255, 222, 148, 0.34)', 'rgba(116, 152, 212, 0.22)');
-  ctx.restore();
-
-  // 9. Festival Junk Boat moored bottom-left
-  ctx.save();
-  // Water shadow
-  ctx.fillStyle = 'rgba(4, 8, 18, 0.52)';
+  // Center pin
+  ctx.fillStyle = '#ffffff';
   ctx.beginPath();
-  ctx.ellipse(144, 412, 72, 10, 0, 0, Math.PI * 2);
+  ctx.arc(x, y, 2.3, 0, Math.PI * 2);
   ctx.fill();
-  // Mast
-  ctx.strokeStyle = '#5c3c28';
+  ctx.restore();
+}
+
+function drawLotusCandle(ctx, x, y, scale = 1) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(scale, scale);
+
+  // Shimmering water reflection below lotus
+  drawGlow(ctx, 0, 8, 22, 'rgba(255, 198, 102, 0.34)');
+  drawGlow(ctx, 0, -3, 24, 'rgba(255, 178, 112, 0.45)');
+
+  // Lily pad saucer
+  ctx.fillStyle = '#255c47';
+  ctx.beginPath();
+  ctx.ellipse(0, 4, 15, 4.8, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Pink lotus petals
+  const petals = [
+    [-9, 1, -0.5],
+    [-4.5, -1, -0.22],
+    [0, -2, 0],
+    [4.5, -1, 0.22],
+    [9, 1, 0.5],
+  ];
+  for (const [px, py, rot] of petals) {
+    ctx.save();
+    ctx.translate(px, py);
+    ctx.rotate(rot);
+    ctx.fillStyle = '#ff8fab';
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 3.8, 7.2, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#ffc2d4';
+    ctx.beginPath();
+    ctx.ellipse(0, -1, 2.1, 4.4, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // Glowing golden candle flame in center
+  ctx.fillStyle = '#fff5cc';
+  ctx.fillRect(-2, -5, 4, 6);
+  ctx.fillStyle = '#ffbe3b';
+  ctx.beginPath();
+  ctx.ellipse(0, -8.5, 2.6, 4.8, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.ellipse(0, -7.8, 1.2, 2.4, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawFestivalBoat(ctx, isRight) {
+  ctx.save();
+  const hullY = 394;
+
+  // Water shadow beneath hull
+  ctx.fillStyle = 'rgba(5, 10, 22, 0.52)';
+  ctx.beginPath();
+  ctx.ellipse(154, hullY + 14, 64, 10, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Curved festival mast
+  ctx.strokeStyle = '#5c3824';
   ctx.lineWidth = 3.2;
   ctx.beginPath();
-  ctx.moveTo(148, 388);
+  ctx.moveTo(148, hullY);
   ctx.lineTo(148, 304);
   ctx.stroke();
-  // Ribbed fan junk sail
-  ctx.fillStyle = '#c84b44';
+
+  // Warm cream junk-style ribbed festival sail centered around f7 (152, 344)
+  const sailGrad = ctx.createLinearGradient(112, 312, 196, 382);
+  sailGrad.addColorStop(0, '#fff4d6');
+  sailGrad.addColorStop(1, '#e8cda0');
+  ctx.fillStyle = sailGrad;
   ctx.beginPath();
-  ctx.moveTo(116, 314);
-  ctx.quadraticCurveTo(154, 304, 186, 316);
-  ctx.lineTo(182, 376);
-  ctx.lineTo(120, 376);
+  ctx.moveTo(122, 312);
+  ctx.quadraticCurveTo(156, 304, 186, 318);
+  ctx.quadraticCurveTo(198, 350, 188, 382);
+  ctx.lineTo(116, 380);
+  ctx.quadraticCurveTo(108, 346, 122, 312);
   ctx.closePath();
   ctx.fill();
-  // Bamboo battens across sail
-  ctx.strokeStyle = '#732420';
-  ctx.lineWidth = 1.4;
-  for (const by of [328, 344, 360]) {
+
+  // Horizontal bamboo sail battens
+  ctx.strokeStyle = 'rgba(92, 60, 32, 0.34)';
+  ctx.lineWidth = 1.2;
+  for (const by of [328, 346, 364]) {
     ctx.beginPath();
-    ctx.moveTo(118, by);
-    ctx.lineTo(184, by);
+    ctx.moveTo(116, by);
+    ctx.lineTo(191, by);
     ctx.stroke();
   }
 
-  // DIFF f7: Golden sail emblem (sun disc on Left vs crescent moon on Right)
-  ctx.fillStyle = '#f8d264';
+  // DIFFERENCE f7 (x: 152, y: 344, r: 26): Festival sail emblem
+  const ex = 152;
+  const ey = 344;
   if (!isRight) {
+    // Left panel: bold crimson festival sun-circle with radiating rays
+    ctx.strokeStyle = '#c93338';
+    ctx.lineWidth = 2;
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.moveTo(ex + Math.cos(a) * 10, ey + Math.sin(a) * 10);
+      ctx.lineTo(ex + Math.cos(a) * 15, ey + Math.sin(a) * 15);
+      ctx.stroke();
+    }
+    ctx.fillStyle = '#d63939';
     ctx.beginPath();
-    ctx.arc(152, 344, 10.5, 0, Math.PI * 2);
+    ctx.arc(ex, ey, 8.8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#ffd166';
+    ctx.beginPath();
+    ctx.arc(ex, ey, 3.6, 0, Math.PI * 2);
     ctx.fill();
   } else {
+    // Right panel: deep royal-indigo diamond crest with crescent inside
+    ctx.fillStyle = '#203f7a';
     ctx.beginPath();
-    ctx.arc(152, 344, 11, 0, Math.PI * 2);
+    ctx.moveTo(ex, ey - 15);
+    ctx.lineTo(ex + 13, ey);
+    ctx.lineTo(ex, ey + 15);
+    ctx.lineTo(ex - 13, ey);
+    ctx.closePath();
     ctx.fill();
-    ctx.fillStyle = '#c84b44';
+    ctx.strokeStyle = '#ffd166';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.fillStyle = '#fff4d6';
     ctx.beginPath();
-    ctx.arc(157, 341, 9.2, 0, Math.PI * 2);
+    ctx.arc(ex, ey, 5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#203f7a';
+    ctx.beginPath();
+    ctx.arc(ex + 2.4, ey - 1, 4.4, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  // Boat cabin with warm lantern glow
-  ctx.fillStyle = '#6c422c';
-  ctx.fillRect(166, 372, 32, 16);
-  ctx.fillStyle = '#ffd573';
-  ctx.fillRect(172, 376, 18, 8);
-  // Curved wooden hull
-  ctx.fillStyle = '#4e2f23';
+  // Painted wooden festival boat hull
+  ctx.fillStyle = '#732b29';
   ctx.beginPath();
-  ctx.moveTo(74, 384);
-  ctx.quadraticCurveTo(144, 392, 214, 382);
-  ctx.lineTo(198, 410);
-  ctx.lineTo(94, 410);
+  ctx.moveTo(92, 386);
+  ctx.lineTo(214, 386);
+  ctx.quadraticCurveTo(206, 408, 186, 412);
+  ctx.lineTo(118, 412);
+  ctx.quadraticCurveTo(98, 408, 92, 386);
   ctx.closePath();
   ctx.fill();
-  ctx.strokeStyle = '#e5b75a';
+
+  // Golden hull trim & bow lantern
+  ctx.strokeStyle = '#f4c75d';
   ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.moveTo(78, 388);
-  ctx.quadraticCurveTo(144, 396, 210, 386);
+  ctx.moveTo(96, 392);
+  ctx.lineTo(210, 392);
   ctx.stroke();
-  // Hanging bow lantern
-  drawLantern(ctx, 76, 376, 4.8, '#ffcf6b', 'rgba(255, 200, 100, 0.5)');
+  drawLantern(ctx, 212, 380, 4.5, '#ffbb4e', 'rgba(255, 206, 102, 0.55)', 'round');
   ctx.restore();
+}
 
-  // 10. Floating Lotus Water Lanterns (bottom-right)
-  drawLotusLantern(ctx, 356, 382);
-  drawLotusLantern(ctx, 514, 378);
-  // DIFF f8: Foreground center-right floating lotus lantern (present on Left, missing on Right)
-  if (!isRight) {
-    drawLotusLantern(ctx, 434, 406);
+function drawPierAndBay(ctx, w, h, isRight) {
+  const pierTop = 290;
+  const waterTop = 320;
+
+  ctx.save();
+  // Festoon lantern strings spanning between pavilion, tea cart, and tide tower
+  ctx.strokeStyle = 'rgba(20, 26, 42, 0.85)';
+  ctx.lineWidth = 1.3;
+  ctx.beginPath();
+  ctx.moveTo(260, 208);
+  ctx.quadraticCurveTo(300, 224, 344, 226);
+  ctx.quadraticCurveTo(415, 232, 480, 206);
+  ctx.stroke();
+
+  const stringLanterns = [
+    [282, 221, '#ffd166'],
+    [306, 227, '#ff7b54'],
+    [402, 231, '#ffd166'],
+    [432, 226, '#ff6b6b'],
+    [458, 219, '#ff9f43'],
+  ];
+  for (const [lx, ly, col] of stringLanterns) {
+    drawLantern(ctx, lx, ly + 4, 4.8, col, 'rgba(255, 204, 102, 0.44)', 'round');
   }
+
+  // Timber pier boardwalk deck
+  const deckGrad = ctx.createLinearGradient(0, pierTop, 0, waterTop);
+  deckGrad.addColorStop(0, '#5a3d2d');
+  deckGrad.addColorStop(0.65, '#462e22');
+  deckGrad.addColorStop(1, '#2f1e16');
+  ctx.fillStyle = deckGrad;
+  ctx.fillRect(0, pierTop, w, waterTop - pierTop);
+
+  // Boardwalk plank lines
+  ctx.strokeStyle = 'rgba(20, 12, 8, 0.42)';
+  ctx.lineWidth = 1;
+  for (let px = 0; px < w; px += 18) {
+    ctx.beginPath();
+    ctx.moveTo(px, pierTop);
+    ctx.lineTo(px, waterTop);
+    ctx.stroke();
+  }
+
+  // Left pier timber railing posts (supporting f6 owl at 66, 274 or 102, 286)
+  ctx.strokeStyle = '#6f4b36';
+  ctx.lineWidth = 2.6;
+  ctx.beginPath();
+  ctx.moveTo(16, 294);
+  ctx.lineTo(126, 298);
+  ctx.stroke();
+
+  const drawPierPost = (px, topY) => {
+    ctx.fillStyle = '#4f3324';
+    ctx.fillRect(px - 6, topY, 12, waterTop - topY);
+    ctx.fillStyle = '#6f4a35';
+    ctx.fillRect(px - 6, topY, 4, waterTop - topY);
+    ctx.fillStyle = '#362116';
+    ctx.fillRect(px - 7.5, topY - 2, 15, 4);
+  };
+  drawPierPost(24, 286);
+  drawPierPost(66, 286); // Outer post for owl left position (66, 274)
+  drawPierPost(102, 298); // Inner post for owl right position (102, 286)
+
+  // DIFFERENCE f6 (x: 66, y: 274, altX: 102, altY: 286, r: 24): Moved pier owl
+  const owlX = isRight ? 102 : 66;
+  const owlY = isRight ? 286 : 274;
+  drawOwl(ctx, owlX, owlY);
+
+  // Celebrating festival visitors on the pier
+  drawPerson(ctx, 240, 306, {
+    scale: 0.9,
+    coatColor: '#3a4f7a',
+    scarfColor: '#ffd166',
+    hairColor: '#1f1b24',
+  });
+  // Child near f5 (284, 274) holding pinwheel
+  drawPerson(ctx, 268, 308, {
+    scale: 0.68,
+    coatColor: '#d9534f',
+    scarfColor: '#fff0b3',
+    hairColor: '#261b18',
+  });
+  // Child's raised arm pointing toward pinwheel spot
+  ctx.strokeStyle = '#d9534f';
+  ctx.lineWidth = 2.8;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(271, 292);
+  ctx.lineTo(276, 286);
+  ctx.stroke();
+
+  // DIFFERENCE f5 (x: 284, y: 274, r: 23): Child pinwheel (missing on right panel)
+  if (!isRight) {
+    drawPinwheel(ctx, 284, 274);
+  }
+
+  // Couple strolling near right pier
+  drawPerson(ctx, 418, 306, {
+    scale: 0.88,
+    coatColor: '#8f3447',
+    scarfColor: '#f7d894',
+  });
+  drawPerson(ctx, 438, 308, {
+    scale: 0.86,
+    coatColor: '#265c61',
+    hatColor: '#253142',
+  });
+
+  // Tall right-end lantern post at x=562 (supports f9 star lantern at 562, 272)
+  ctx.fillStyle = '#3f281c';
+  ctx.fillRect(574, 238, 8, 84);
+  ctx.fillStyle = '#5c3c2a';
+  ctx.fillRect(574, 238, 3, 84);
+  // Curved iron hook arm extending leftward over x=562
+  ctx.strokeStyle = '#202634';
+  ctx.lineWidth = 2.4;
+  ctx.beginPath();
+  ctx.moveTo(576, 246);
+  ctx.quadraticCurveTo(564, 244, 562, 256);
+  ctx.stroke();
+
+  // DIFFERENCE f9 (x: 562, y: 272, r: 24): Pier post star lantern (missing on right panel)
+  if (!isRight) {
+    drawLantern(ctx, 562, 272, 10.5, '#ffd147', 'rgba(255, 214, 88, 0.72)', 'star');
+  }
+
+  // Deep starlit bay water below the pier
+  const waterGrad = ctx.createLinearGradient(0, waterTop, 0, h);
+  waterGrad.addColorStop(0, '#0d1b36');
+  waterGrad.addColorStop(0.42, '#0a162d');
+  waterGrad.addColorStop(1, '#070f20');
+  ctx.fillStyle = waterGrad;
+  ctx.fillRect(0, waterTop, w, h - waterTop);
+
+  // Dark timber pier pilings descending into water
+  ctx.fillStyle = '#1f1512';
+  for (const pilX of [20, 96, 178, 260, 344, 428, 512, 574]) {
+    ctx.fillRect(pilX, waterTop, 9, 26);
+  }
+
+  // Reflections of moon, pavilion, and pier lanterns on bay water
+  drawGlow(ctx, 76, waterTop + 28, 55, 'rgba(195, 220, 255, 0.22)');
+  drawGlow(ctx, 201, waterTop + 34, 84, 'rgba(255, 190, 92, 0.28)');
+  drawGlow(ctx, 342, waterTop + 26, 56, 'rgba(255, 202, 114, 0.22)');
+  drawGlow(ctx, 510, waterTop + 32, 62, 'rgba(255, 208, 108, 0.24)');
+
+  drawWaterRipples(ctx, 6, waterTop + 8, w - 12, h - waterTop - 12, 62, 5519, [
+    'rgba(255, 208, 118, 0.24)',
+    'rgba(154, 198, 245, 0.18)',
+    'rgba(255, 166, 114, 0.18)',
+  ]);
+
+  // Subtle reflected starlight sparkles on water
+  const rng = makeRng(3347);
+  ctx.fillStyle = 'rgba(255, 242, 196, 0.32)';
+  for (let i = 0; i < 22; i++) {
+    const sx = 12 + rng() * (w - 24);
+    const sy = waterTop + 14 + rng() * (h - waterTop - 22);
+    ctx.fillRect(sx, sy, 2.5 + rng() * 5, 1.2);
+  }
+
+  // Festival junk sailboat on lower-left bay (f7 sail emblem at 152, 344)
+  drawFestivalBoat(ctx, isRight);
+
+  // Floating lotus candle lanterns on the bay (ambient pair identical on both panels)
+  drawLotusCandle(ctx, 314, 384, 0.9);
+  drawLotusCandle(ctx, 526, 392, 0.96);
+  drawLotusCandle(ctx, 258, 418, 0.78);
+
+  // DIFFERENCE f8 (x: 434, y: 406, r: 24): Floating lotus candle (missing on right panel)
+  if (!isRight) {
+    drawLotusCandle(ctx, 434, 406, 1.08);
+  }
+  ctx.restore();
+}
+
+/** Render Level 3 (Lantern Pier Festival) into logical 600x450 canvas space. */
+export function drawFestivalScene(ctx, w, h, isRight) {
+  ctx.save();
+  drawNightBackdrop(ctx, w, isRight);
+  drawTideTower(ctx, isRight);
+  drawFestivalPavilion(ctx, isRight);
+  drawTeaCart(ctx, isRight);
+  drawPierAndBay(ctx, w, h, isRight);
+  ctx.restore();
 }

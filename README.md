@@ -1,71 +1,60 @@
-# makefun-lantern-cove-difference
+[![make.fun](https://make.fun/bounties/best-spot-the-difference-game-20261215-0400/badge.svg)](https://make.fun/bounties/best-spot-the-difference-game-20261215-0400)
+[![rank](https://make.fun/bounties/best-spot-the-difference-game-20261215-0400/entries/satrijo/makefun-lantern-cove-difference/rank.svg)](https://make.fun/bounties/best-spot-the-difference-game-20261215-0400)
+[![reward](https://make.fun/bounties/best-spot-the-difference-game-20261215-0400/entries/satrijo/makefun-lantern-cove-difference/reward.svg)](https://make.fun/bounties/best-spot-the-difference-game-20261215-0400)
 
-[![make.fun · best-spot-the-difference-game-20261215-0400](https://make.fun/badge/best-spot-the-difference-game-20261215-0400.svg)](https://make.fun/bounty/best-spot-the-difference-game-20261215-0400?utm_source=github&utm_medium=readme&utm_campaign=best-spot-the-difference-game-20261215-0400)
-[![rank](https://make.fun/badge/best-spot-the-difference-game-20261215-0400/satrijo/makefun-lantern-cove-difference/rank.svg)](https://make.fun/bounty/best-spot-the-difference-game-20261215-0400/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-spot-the-difference-game-20261215-0400)
-[![reward](https://make.fun/badge/best-spot-the-difference-game-20261215-0400/satrijo/makefun-lantern-cove-difference/reward.svg)](https://make.fun/bounty/best-spot-the-difference-game-20261215-0400?utm_source=github&utm_medium=readme&utm_campaign=best-spot-the-difference-game-20261215-0400)
+# Lantern Cove: Spot the Difference
 
-# Lantern Cove — Spot the Difference
+**Lantern Cove** is an offline, zero-dependency HTML5 Canvas spot-the-difference puzzle game featuring three hand-crafted procedural storybook illustrations rendered side by side at crisp 2× HiDPI resolution.
 
-An original, offline HTML5 Canvas spot-the-difference game set across three hand-crafted coastal and alpine scenes. Built with zero external libraries, zero network requests, and procedural 2D Canvas illustration + WebAudio sound effects.
+## Scenes & Progression
 
-## Scenes & Levels
+Each level presents a twin-panel coastal or alpine diorama (`Panel A` and `Panel B`) with carefully placed differences spanning missing props, color swaps, swapped details, and relocated characters:
 
-1. **Level 1 — Harbor Market at Dusk (Easy · 7 differences)**  
-   Twilight settles over Lantern Cove quay with a glowing lighthouse beam, fish stall, harbor bakery, boathouse clock tower, moored sailboat and rowboat, fisherman, baker, seagull, and harbor cat.
-2. **Level 2 — Alpine Weather Station (Medium · 8 differences)**  
-   A crisp morning at High Ridge lookout featuring snow-capped peaks, domed weather observatory, radar turret, windsock mast, weather balloon, timber chalet, alpine stream and stone bridge, station jeep, meteorologist, and mountain goat.
-3. **Level 3 — Lantern Pier Festival (Hard · 9 differences)**  
-   A starlit harbor celebration with a full harvest moon, drifting sky lanterns, wooden pavilion with violinist, clockwork tide-gauge tower, tea & bao cart, sleeping fox, pier owl, festival junk boat, and floating lotus water lanterns.
+1. **Harbor Market at Dusk** *(Easy — 7 differences, 75s par)*
+   Twilight settles over the cobblestone quay, fish stall, timber bakery, slate boathouse, stone clock tower, and moored sailboat.
+2. **Alpine Weather Station** *(Medium — 8 differences, 95s par)*
+   A crisp morning lookout high above the cove with a domed observatory, lattice windsock mast, timber chalet, trail signpost, shaggy mountain goat, and expedition 4×4 jeep.
+3. **Lantern Pier Festival** *(Hard — 9 differences, 120s par)*
+   A starlit bay celebration lined with drifting sky lanterns, a tiered pagoda pavilion, tea cart, tide-gauge tower, festival sailboat, pier owl, and floating lotus candles.
 
-Each level blends varied difference types—missing objects, color changes, moved characters/animals (clickable at either position), and fine architectural or prop details.
+## Features
+
+- **Twin-Panel Mirroring**: Click or tap on either panel — emerald marker rings and twin dashed bridges (for moved items) appear synchronously on both sides.
+- **Full Keyboard & Pointer Controls**: Use mouse/touch directly, or steer the mirrored keyboard reticle with `Arrow Keys` / `WASD` (`Shift` for precision movement) and inspect with `Enter` or `Space`.
+- **Combo Streak Shield**: Spotting consecutive differences within 8 seconds builds a combo streak that shaves seconds off wrong-click time penalties (down from +5s to as low as +2s).
+- **Quadrant Hints**: Press `H` or click **Hint** to display a brief HUD quadrant cue and a pulsing golden highlight ring on both panels (3 hints per level).
+- **Procedural Audio & Ambient Life**: Synthesized Web Audio sound effects (with mute toggle `M`) paired with gentle drifting firefly/snow particles across both panels.
+- **Persistent Best Times & 3-Star Ratings**: Earn up to 3 stars per level based on completion time and accuracy, saved locally in `localStorage`.
 
 ## Controls
 
-| Input | Action |
+| Action | Input |
 | --- | --- |
-| **Click** either panel | Mark a difference (marker ring appears on both panels) |
-| **Arrow keys** / **WASD** | Move synchronized twin-panel cursor ring (`Shift` for fine aim) |
-| **Enter** / **Space** | Mark spot under cursor (or advance / resume on overlays) |
-| **H** or **Hint** button | Pulse a golden hint region around an unfound difference (3 per level) |
-| **P** / **Esc** or **Pause** | Pause and conceal both panels |
-| **R** or **Restart** | Restart the current level |
-| **1** / **2** / **3** or HUD tabs | Switch directly between levels |
-| **M** or **SFX** button | Toggle synthesized WebAudio sound effects |
+| Inspect a spot | Click / Tap either panel, or `Enter` / `Space` |
+| Move keyboard reticle | `Arrow Keys` or `WASD` (`Shift` for fine precision) |
+| Trigger hint | `H` or HUD **Hint** button |
+| Pause / Resume | `P` or `Escape` |
+| Restart level | `R` |
+| Switch level | `1`, `2`, `3` or HUD level tabs |
+| Toggle sound | `M` or HUD **SFX** button |
 
-Wrong clicks incur a **+5s** time penalty with panel shake and visual feedback; clicking an already-found difference never penalizes you.
+## Running Locally & Packaging
 
-## Demo & Screenshot Query Parameters
+Play locally by serving the `game/` directory with any static HTTP server (or `node serve.ts`), then opening `index.html` in a desktop browser.
 
-Open `game/index.html` with URL query flags for deterministic mid-game or summary states:
-
-- `?demo=1` — Level 1 mid-game with 3 differences pre-marked and 4 remaining
-- `?demo=1&level=2&found=3&hint=1` — Level 2 mid-game with active golden hint pulse
-- `?demo=1&level=3&found=4&cursor=1` — Level 3 mid-game with keyboard cursor reticle
-- `?demo=1&level=1&win=1` — Level 1 completion summary overlay
-
-## Running Locally & Handing In
+To assemble the make.fun hand-in bundle (`game/`, `screenshots/`, and `dossier.json`):
 
 ```bash
-# Serve game/ locally on http://localhost:8080
-node serve.ts
-
-# Build dossier.json and copy game/ + screenshots/ to a test output directory
-rm -rf /tmp/spot-out && MAKEFUN_OUTPUT_DIR=/tmp/spot-out node main.ts
+MAKEFUN_OUTPUT_DIR=/tmp/lantern-cove-out node main.ts
 ```
 
 ## Project Layout
 
-- `game/index.html` — Offline static entry page (no external assets or network requests)
-- `game/favicon.svg` — Local lantern SVG icon
-- `game/src/levels.js` — Level metadata and difference coordinates/types
-- `game/src/draw-helpers.js` — Deterministic PRNG and reusable Canvas art primitives
-- `game/src/scene-harbor.js` — Level 1 scene renderer (Harbor Market at Dusk)
-- `game/src/scene-station.js` — Level 2 scene renderer (Alpine Weather Station)
-- `game/src/scene-festival.js` — Level 3 scene renderer (Lantern Pier Festival)
-- `game/src/state.js` — Rules, hit detection, timer, penalties, hints, and demo state
-- `game/src/audio.js` — Synthesized WebAudio chime, miss, hint, and victory effects
-- `game/src/input.js` — Mouse, touch, and keyboard input handler
-- `game/src/render.js` — 2x offscreen scene caching, responsive layout, HUD, markers, and overlays
-- `game/src/main.js` — High-DPI canvas bootstrap and animation loop
-- `screenshots/` — 4 desktop renders (`1280×720`, JPEG, each under 256 KiB; cover first by name)
-- `main.ts` — Hand-in script calling `buildDossier` from `vendor/makefun-game.ts`
+- `game/index.html` — Entry page and canvas host
+- `game/src/levels.js` — Scene dimensions and exact difference coordinates
+- `game/src/draw-helpers.js` — Deterministic PRNG and reusable vector art primitives
+- `game/src/scene-harbor.js`, `scene-station.js`, `scene-festival.js` — Three illustrated level renderers
+- `game/src/state.js` — Game state, hit detection, combo streaks, hints, and demo query states
+- `game/src/render.js` — HiDPI offscreen caching, HUD, twin-panel layout, markers, and overlays
+- `game/src/input.js` & `game/src/audio.js` — Unified pointer/keyboard input and Web Audio synthesizer
+- `main.ts` — Node 22+ hand-in script using `vendor/makefun-game.ts`

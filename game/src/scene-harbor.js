@@ -1,5 +1,4 @@
-// Level 1 Scene Renderer: Harbor Market at Dusk (600 x 450).
-// Draws both left (original) and right (altered) variants with 7 explicit differences.
+// Level 1: Harbor Market at Dusk — illustrated side-by-side scene for Lantern Cove.
 
 import {
   drawAwning,
@@ -11,6 +10,7 @@ import {
   drawGlow,
   drawLantern,
   drawPerson,
+  drawPineTree,
   drawRidge,
   drawSeagull,
   drawSignboard,
@@ -19,621 +19,891 @@ import {
   drawWindow,
   fillSkyGradient,
   makeRng,
-  roundRectPath,
 } from './draw-helpers.js';
 
-function drawStarEmblem(ctx, cx, cy, outerR, innerR, color) {
-  ctx.save();
-  ctx.fillStyle = color;
-  ctx.beginPath();
-  for (let i = 0; i < 10; i++) {
-    const r = i % 2 === 0 ? outerR : innerR;
-    const a = (i * Math.PI) / 5 - Math.PI / 2;
-    const px = cx + Math.cos(a) * r;
-    const py = cy + Math.sin(a) * r;
-    if (i === 0) ctx.moveTo(px, py);
-    else ctx.lineTo(px, py);
-  }
-  ctx.closePath();
-  ctx.fill();
-  ctx.restore();
-}
-
-function drawLifeRing(ctx, cx, cy, r) {
-  ctx.save();
-  ctx.strokeStyle = '#f5f2eb';
-  ctx.lineWidth = 6;
-  ctx.beginPath();
-  ctx.arc(cx, cy, r, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.strokeStyle = '#d64545';
-  ctx.lineWidth = 6;
-  for (let i = 0; i < 4; i++) {
-    const a = (i * Math.PI) / 2 + Math.PI / 4;
-    ctx.beginPath();
-    ctx.arc(cx, cy, r, a - 0.28, a + 0.28);
-    ctx.stroke();
-  }
-  ctx.strokeStyle = 'rgba(20,24,35,0.35)';
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.arc(cx, cy, r + 3, 0, Math.PI * 2);
-  ctx.arc(cx, cy, r - 3, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.restore();
-}
-
-export function drawHarborScene(ctx, w, h, isRight) {
-  // 1. Twilight dusk sky gradient
-  fillSkyGradient(ctx, 0, 0, w, 250, [
-    [0.0, '#182442'],
-    [0.28, '#383862'],
-    [0.58, '#8d4c68'],
-    [0.82, '#dc7b63'],
-    [1.0, '#f9c27a'],
+function drawDuskBackdrop(ctx, w) {
+  fillSkyGradient(ctx, w, 282, [
+    [0, '#182442'],
+    [0.28, '#2f3d66'],
+    [0.56, '#6e4e73'],
+    [0.8, '#c96f63'],
+    [1, '#f3b26d'],
   ]);
 
-  // Subtle upper stars
-  drawStarfield(ctx, 0, 0, w, 120, 42, 101, 0.72);
+  drawStarfield(ctx, w, 108, 34, 4101, ['#fff6db', '#dcebff', '#ffdcb4']);
 
-  // Setting sun glow near horizon
-  drawGlow(ctx, 130, 224, 155, 'rgba(255, 214, 134, 0.52)', 'rgba(255, 160, 100, 0)');
-
-  // Crescent moon (top-left)
-  ctx.save();
-  drawGlow(ctx, 165, 58, 34, 'rgba(255, 240, 195, 0.25)', 'rgba(255, 240, 195, 0)');
-  ctx.fillStyle = '#fff3cf';
-  ctx.beginPath();
-  ctx.arc(165, 58, 14, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = '#252d50';
-  ctx.beginPath();
-  ctx.arc(171, 54, 12.5, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
+  // Low sunset radiance near the left-center cove opening
+  drawGlow(ctx, 118, 196, 130, 'rgba(255, 198, 118, 0.52)');
+  drawGlow(ctx, 118, 196, 46, 'rgba(255, 240, 195, 0.72)');
 
   // Warm dusk clouds
-  drawCloud(ctx, 275, 72, 1.05, 'rgba(246, 173, 143, 0.72)', 'rgba(130, 74, 104, 0.55)');
-  drawCloud(ctx, 415, 58, 0.85, 'rgba(240, 166, 142, 0.65)', 'rgba(105, 64, 98, 0.45)');
-  drawCloud(ctx, 96, 106, 0.72, 'rgba(252, 192, 144, 0.65)', 'rgba(154, 86, 108, 0.48)');
+  drawCloud(ctx, 92, 68, 0.92, 'rgba(248, 198, 168, 0.72)', 'rgba(128, 86, 118, 0.45)');
+  drawCloud(ctx, 258, 52, 0.78, 'rgba(242, 188, 164, 0.65)', 'rgba(104, 74, 112, 0.42)');
+  drawCloud(ctx, 418, 76, 0.85, 'rgba(226, 174, 164, 0.56)', 'rgba(84, 66, 104, 0.45)');
 
-  // Distant silhouettes of flying gulls in the sky
-  ctx.save();
-  ctx.strokeStyle = 'rgba(42, 34, 58, 0.65)';
-  ctx.lineWidth = 1.5;
-  for (const [gx, gy, s] of [[224, 118, 6], [242, 110, 5], [374, 96, 5.5]]) {
-    ctx.beginPath();
-    ctx.moveTo(gx - s, gy + 2);
-    ctx.quadraticCurveTo(gx - s / 2, gy - 3, gx, gy + 1);
-    ctx.quadraticCurveTo(gx + s / 2, gy - 3, gx + s, gy + 2);
-    ctx.stroke();
-  }
-  ctx.restore();
-
-  // 2. Distant bay hills & coastal headland
+  // Distant coastal headlands
   drawRidge(
     ctx,
-    [[0, 214], [75, 186], [150, 206], [235, 188], [330, 212], [440, 192], [535, 202], [600, 188]],
-    258,
-    '#514366',
+    [
+      [0, 175],
+      [62, 152],
+      [126, 168],
+      [182, 186],
+      [270, 192],
+      [352, 170],
+      [440, 184],
+      [530, 164],
+      [600, 176],
+    ],
+    240,
+    '#433a5e',
+    'rgba(244, 176, 128, 0.35)',
   );
+
   drawRidge(
     ctx,
-    [[0, 224], [48, 202], [116, 212], [186, 232], [280, 236], [420, 232], [540, 224], [600, 218]],
-    275,
-    '#373756',
+    [
+      [0, 198],
+      [54, 178],
+      [112, 192],
+      [174, 212],
+      [600, 214],
+    ],
+    282,
+    '#2a2f4d',
   );
 
-  // 3. Headland Lighthouse (far left)
+  // Tiny distant headland lighthouse on the far-left promontory
   ctx.save();
-  // Soft light beam sweeping right
-  const beam = ctx.createLinearGradient(68, 126, 238, 104);
-  beam.addColorStop(0, 'rgba(255, 240, 175, 0.38)');
-  beam.addColorStop(1, 'rgba(255, 240, 175, 0)');
-  ctx.fillStyle = beam;
+  ctx.fillStyle = '#e8dfd1';
   ctx.beginPath();
-  ctx.moveTo(68, 122);
-  ctx.lineTo(240, 88);
-  ctx.lineTo(240, 134);
-  ctx.lineTo(68, 132);
+  ctx.moveTo(46, 180);
+  ctx.lineTo(49, 154);
+  ctx.lineTo(54, 154);
+  ctx.lineTo(57, 180);
   ctx.closePath();
   ctx.fill();
-  // Rock base
-  ctx.fillStyle = '#333447';
+  ctx.fillStyle = '#c44536';
+  ctx.fillRect(48.2, 162, 6.6, 5);
+  ctx.fillStyle = '#252c3e';
+  ctx.fillRect(47.5, 151, 8, 3);
+  drawGlow(ctx, 51.5, 152, 16, 'rgba(255, 232, 148, 0.72)');
+  ctx.fillStyle = '#fff5cc';
   ctx.beginPath();
-  ctx.moveTo(22, 245);
-  ctx.lineTo(44, 206);
-  ctx.lineTo(96, 208);
-  ctx.lineTo(124, 245);
-  ctx.closePath();
-  ctx.fill();
-  // Tower shaft (white & crimson bands)
-  ctx.fillStyle = '#f2ede4';
-  ctx.beginPath();
-  ctx.moveTo(54, 212);
-  ctx.lineTo(60, 134);
-  ctx.lineTo(76, 134);
-  ctx.lineTo(82, 212);
-  ctx.closePath();
-  ctx.fill();
-  ctx.fillStyle = '#c84b4b';
-  ctx.fillRect(58, 152, 20, 14);
-  ctx.fillRect(56, 182, 24, 14);
-  // Lantern room
-  ctx.fillStyle = '#252936';
-  ctx.fillRect(57, 130, 22, 4);
-  ctx.fillStyle = '#ffe596';
-  ctx.fillRect(60, 118, 16, 12);
-  drawGlow(ctx, 68, 124, 24, 'rgba(255, 235, 160, 0.65)', 'rgba(255, 220, 120, 0)');
-  ctx.fillStyle = '#c84b4b';
-  ctx.beginPath();
-  ctx.moveTo(57, 118);
-  ctx.lineTo(68, 106);
-  ctx.lineTo(79, 118);
-  ctx.closePath();
+  ctx.arc(51.5, 152, 2.2, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
 
-  // 4. Water background (mid-harbor behind pier & foreground harbor)
-  fillSkyGradient(ctx, 0, 244, w, h - 244, [
-    [0.0, '#444b70'],
-    [0.24, '#2c4166'],
-    [0.58, '#1e3557'],
-    [1.0, '#142540'],
-  ]);
+  // Distant pines on left headland
+  drawPineTree(ctx, 20, 204, 38, ['#1d2e3d', '#243a4c', '#2d475c']);
+  drawPineTree(ctx, 76, 205, 32, ['#1d2e3d', '#243a4c', '#2d475c']);
+  drawPineTree(ctx, 574, 214, 46, ['#1c2d3d', '#253c4e', '#2f4c60']);
 
-  // 5. Harbor Buildings Row along the quay (y base = 290)
-  // --- Building A: Fish Market Stall (left-center) ---
-  ctx.save();
-  // Wall
-  ctx.fillStyle = '#e7d5bc';
-  ctx.fillRect(128, 182, 140, 108);
-  // Timber posts & beams
-  ctx.fillStyle = '#6c4932';
-  ctx.fillRect(128, 182, 6, 108);
-  ctx.fillRect(262, 182, 6, 108);
-  ctx.fillRect(128, 212, 140, 5);
-  // Slate pitched roof
-  ctx.fillStyle = '#3b4a63';
-  ctx.beginPath();
-  ctx.moveTo(118, 184);
-  ctx.lineTo(136, 154);
-  ctx.lineTo(260, 154);
-  ctx.lineTo(276, 184);
-  ctx.closePath();
-  ctx.fill();
-  ctx.fillStyle = '#4e607c';
-  ctx.fillRect(136, 154, 124, 6);
-  // Dark interior opening beneath awning
-  ctx.fillStyle = '#2d2934';
-  ctx.fillRect(138, 236, 120, 48);
-  // Warm stall pendant lamp inside
-  drawLantern(ctx, 198, 248, 4.5, '#ffd778', 'rgba(255, 200, 95, 0.45)');
-  // Wooden counter + fish & lemon crates
-  ctx.fillStyle = '#8b5c38';
-  ctx.fillRect(134, 266, 128, 24);
-  ctx.fillStyle = '#a97349';
-  ctx.fillRect(132, 262, 132, 6);
-  // Crate of silver fish (left on counter)
-  drawCrate(ctx, 144, 250, 32, 15, '#9d6b3b');
-  ctx.fillStyle = '#b9d4e8';
-  for (let i = 0; i < 4; i++) {
-    ctx.beginPath();
-    ctx.ellipse(151 + i * 6, 252, 5, 2.3, -0.35, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  // Crate of bright lemons (right on counter)
-  drawCrate(ctx, 218, 250, 32, 15, '#9d6b3b');
-  ctx.fillStyle = '#f5d24c';
-  for (let i = 0; i < 5; i++) {
-    ctx.beginPath();
-    ctx.arc(224 + i * 5.2, 251 + (i % 2) * 2, 2.8, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  // Signboard "FISH"
-  drawSignboard(ctx, 198, 198, 62, 18, '#284560', '#e6c27a', '#f7f1e3', 'FISH');
-  // DIFF h2: Fish stall awning stripes (coral-red on Left vs teal-blue on Right)
-  const awningColor = isRight ? '#2a8c99' : '#d6504a';
-  drawAwning(ctx, 122, 216, 152, 27, 10, awningColor, '#f6efe0');
-  ctx.restore();
+  // Distant flying gulls in dusk sky
+  drawSeagull(ctx, 182, 86, 0.72, 'flying');
+  drawSeagull(ctx, 210, 98, 0.56, 'flying');
+  drawSeagull(ctx, 358, 62, 0.62, 'flying');
+}
 
-  // --- Building B: Harbor Bakery (center) ---
+function drawClockTower(ctx, isRight) {
+  const x = 464;
+  const w = 64;
+  const baseY = 282;
+
   ctx.save();
-  // Chimney with curling smoke
-  ctx.fillStyle = '#7e483c';
-  ctx.fillRect(368, 118, 16, 36);
-  ctx.fillStyle = '#5a322a';
-  ctx.fillRect(365, 115, 22, 5);
-  ctx.fillStyle = 'rgba(240, 232, 238, 0.35)';
-  for (const [sx, sy, sr] of [[378, 106, 6], [386, 95, 8], [398, 84, 10]]) {
-    ctx.beginPath();
-    ctx.arc(sx, sy, sr, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  // Warm plaster/terracotta building body
-  ctx.fillStyle = '#d99166';
-  ctx.fillRect(274, 152, 124, 138);
-  // Subtle horizontal brick courses
-  ctx.strokeStyle = 'rgba(120, 62, 42, 0.2)';
+  // Stone masonry tower shaft
+  const stoneGrad = ctx.createLinearGradient(x, 96, x + w, 96);
+  stoneGrad.addColorStop(0, '#787e8d');
+  stoneGrad.addColorStop(0.55, '#626878');
+  stoneGrad.addColorStop(1, '#4b5162');
+  ctx.fillStyle = stoneGrad;
+  ctx.fillRect(x, 102, w, baseY - 102);
+
+  // Subtle horizontal stone courses
+  ctx.strokeStyle = 'rgba(30, 36, 50, 0.25)';
   ctx.lineWidth = 1;
-  for (let by = 164; by < 286; by += 12) {
+  for (let sy = 114; sy < baseY; sy += 12) {
     ctx.beginPath();
-    ctx.moveTo(274, by);
-    ctx.lineTo(398, by);
+    ctx.moveTo(x, sy);
+    ctx.lineTo(x + w, sy);
     ctx.stroke();
   }
-  // Steep gable terracotta roof
-  ctx.fillStyle = '#7d3a34';
+
+  // Corner quoins
+  ctx.fillStyle = 'rgba(218, 224, 236, 0.14)';
+  for (let qy = 106; qy < baseY - 12; qy += 18) {
+    ctx.fillRect(x, qy, 7, 8);
+    ctx.fillRect(x + w - 7, qy + 8, 7, 8);
+  }
+
+  // Stepped cornice beneath roof
+  ctx.fillStyle = '#3f4657';
+  ctx.fillRect(x - 5, 96, w + 10, 8);
+  ctx.fillStyle = '#8b92a3';
+  ctx.fillRect(x - 3, 94, w + 6, 3);
+
+  // Verdigris copper spire roof
+  const roofGrad = ctx.createLinearGradient(x - 6, 40, x + w + 6, 96);
+  roofGrad.addColorStop(0, '#4f8f82');
+  roofGrad.addColorStop(0.6, '#366b64');
+  roofGrad.addColorStop(1, '#244b48');
+  ctx.fillStyle = roofGrad;
   ctx.beginPath();
-  ctx.moveTo(266, 156);
-  ctx.lineTo(336, 112);
-  ctx.lineTo(406, 156);
+  ctx.moveTo(x + w / 2, 34);
+  ctx.lineTo(x + w + 6, 96);
+  ctx.lineTo(x - 6, 96);
   ctx.closePath();
   ctx.fill();
-  ctx.strokeStyle = '#f2dec2';
-  ctx.lineWidth = 2.5;
+
+  // Spire finial + golden weathervane
+  ctx.strokeStyle = '#e7bd66';
+  ctx.lineWidth = 1.8;
   ctx.beginPath();
-  ctx.moveTo(268, 156);
-  ctx.lineTo(336, 114);
-  ctx.lineTo(404, 156);
+  ctx.moveTo(x + w / 2, 35);
+  ctx.lineTo(x + w / 2, 18);
+  ctx.moveTo(x + w / 2 - 9, 24);
+  ctx.lineTo(x + w / 2 + 10, 24);
   ctx.stroke();
-  // Round attic vent
-  ctx.fillStyle = '#3c2a30';
+  ctx.fillStyle = '#e7bd66';
   ctx.beginPath();
-  ctx.arc(336, 137, 7, 0, Math.PI * 2);
+  ctx.arc(x + w / 2, 34, 2.5, 0, Math.PI * 2);
   ctx.fill();
-  ctx.strokeStyle = '#f2dec2';
+
+  // Arched belfry louver below clock
+  drawWindow(ctx, x + 21, 174, 22, 32, {
+    glassTop: '#ffd984',
+    glassBottom: '#e59244',
+    frameColor: '#2d3342',
+    sillColor: '#8d93a3',
+    arched: true,
+    panesX: 2,
+    panesY: 2,
+  });
+
+  // Ground arched doorway
+  ctx.fillStyle = '#2d2320';
+  ctx.beginPath();
+  ctx.arc(x + w / 2, 248, 12, Math.PI, 0);
+  ctx.lineTo(x + w / 2 + 12, baseY);
+  ctx.lineTo(x + w / 2 - 12, baseY);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = '#8b92a3';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  // DIFFERENCE h5 (x: 496, y: 132, r: 26): Clock tower hands
+  const hourAngle = isRight ? Math.PI * 0.22 : -Math.PI * 0.82;
+  const minAngle = isRight ? Math.PI * 0.68 : -Math.PI * 0.18;
+  drawClockFace(ctx, 496, 132, 20, hourAngle, minAngle, {
+    rimColor: '#d4a653',
+    faceColor: '#fdf4dc',
+    tickColor: '#242c3b',
+    handColor: '#1b2230',
+  });
+  ctx.restore();
+}
+
+function drawBoathouse(ctx, isRight) {
+  const x = 396;
+  const y = 194;
+  const w = 70;
+  const h = 88;
+
+  ctx.save();
+  // Slate-blue wooden clapboard facade
+  ctx.fillStyle = '#405a73';
+  ctx.fillRect(x, y, w, h);
+
+  // Horizontal timber siding lines
+  ctx.strokeStyle = 'rgba(20, 32, 46, 0.34)';
+  ctx.lineWidth = 1;
+  for (let sy = y + 6; sy < y + h; sy += 7) {
+    ctx.beginPath();
+    ctx.moveTo(x, sy);
+    ctx.lineTo(x + w, sy);
+    ctx.stroke();
+  }
+
+  // Steep pitched burgundy shingle roof
+  ctx.fillStyle = '#6c3438';
+  ctx.beginPath();
+  ctx.moveTo(x - 6, y + 2);
+  ctx.lineTo(x + w / 2, y - 34);
+  ctx.lineTo(x + w + 6, y + 2);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = '#3b1c20';
   ctx.lineWidth = 1.6;
   ctx.stroke();
-  // Upstairs glowing arched window
-  drawWindow(ctx, 320, 174, 32, 34, { arched: true, glass: '#ffe18b', lit: true });
 
-  // DIFF h3: Lush flower box on bakery upstairs windowsill (present on Left, missing on Right)
+  // Gable trim & attic porthole
+  ctx.fillStyle = '#e5dcc9';
+  ctx.beginPath();
+  ctx.arc(x + w / 2, y - 10, 7.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#ffd67d';
+  ctx.beginPath();
+  ctx.arc(x + w / 2, y - 10, 5.2, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Double boat doors on lower left
+  ctx.fillStyle = '#2d3f52';
+  ctx.fillRect(x + 8, y + 40, 26, 48);
+  ctx.strokeStyle = '#cad3de';
+  ctx.lineWidth = 1.4;
+  ctx.strokeRect(x + 8, y + 40, 26, 48);
+  ctx.beginPath();
+  ctx.moveTo(x + 21, y + 40);
+  ctx.lineTo(x + 21, y + 88);
+  ctx.stroke();
+
+  // Wooden oar leaning beside door
+  ctx.strokeStyle = '#c9935b';
+  ctx.lineWidth = 2.4;
+  ctx.beginPath();
+  ctx.moveTo(x + 38, y + 86);
+  ctx.lineTo(x + 44, y + 54);
+  ctx.stroke();
+  ctx.fillStyle = '#d9a46c';
+  ctx.beginPath();
+  ctx.ellipse(x + 44.5, y + 50, 3.2, 7.5, 0.18, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Wall peg at (438, 238)
+  ctx.fillStyle = '#242c38';
+  ctx.beginPath();
+  ctx.arc(438, 238, 2.5, 0, Math.PI * 2);
+  ctx.fill();
+
+  // DIFFERENCE h6 (x: 438, y: 238, r: 26): Boathouse life ring (missing on right panel)
   if (!isRight) {
-    ctx.fillStyle = '#8e452e';
-    ctx.fillRect(316, 207, 40, 9);
-    ctx.fillStyle = '#2d7a47';
-    for (let fx = 320; fx <= 352; fx += 6) {
+    const cx = 438;
+    const cy = 238;
+    const outerR = 13.5;
+    const innerR = 7.2;
+
+    // Shadow behind ring
+    ctx.fillStyle = 'rgba(0,0,0,0.34)';
+    ctx.beginPath();
+    ctx.arc(cx + 1.5, cy + 2, outerR, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Crisp white ring body
+    ctx.strokeStyle = '#f8f9fa';
+    ctx.lineWidth = outerR - innerR;
+    ctx.beginPath();
+    ctx.arc(cx, cy, (outerR + innerR) / 2, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // 4 vivid safety-orange bands
+    ctx.strokeStyle = '#ef5b25';
+    ctx.lineWidth = outerR - innerR + 0.4;
+    for (let i = 0; i < 4; i++) {
+      const a0 = i * (Math.PI / 2) - 0.34;
       ctx.beginPath();
-      ctx.arc(fx, 206, 5, 0, Math.PI * 2);
+      ctx.arc(cx, cy, (outerR + innerR) / 2, a0, a0 + 0.68);
+      ctx.stroke();
+    }
+
+    // Grab rope loop around outer edge
+    ctx.strokeStyle = '#dec99b';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.arc(cx, cy, outerR + 1.1, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawBakery(ctx, isRight) {
+  const x = 276;
+  const y = 166;
+  const w = 118;
+  const h = 116;
+
+  ctx.save();
+  // Warm plaster body
+  const wallGrad = ctx.createLinearGradient(x, y, x, y + h);
+  wallGrad.addColorStop(0, '#deb98a');
+  wallGrad.addColorStop(1, '#c39767');
+  ctx.fillStyle = wallGrad;
+  ctx.fillRect(x, y, w, h);
+
+  // Half-timbered crossbeams
+  ctx.strokeStyle = '#5a3d2b';
+  ctx.lineWidth = 3.2;
+  ctx.strokeRect(x + 1.5, y + 1.5, w - 3, h - 3);
+  ctx.beginPath();
+  ctx.moveTo(x, y + 54);
+  ctx.lineTo(x + w, y + 54);
+  ctx.moveTo(x + 36, y);
+  ctx.lineTo(x + 36, y + 54);
+  ctx.moveTo(x + w - 36, y);
+  ctx.lineTo(x + w - 36, y + 54);
+  ctx.stroke();
+
+  // Brick chimney & gentle smoke curl
+  ctx.fillStyle = '#8b463a';
+  ctx.fillRect(x + 20, y - 42, 16, 26);
+  ctx.fillStyle = '#6b3228';
+  ctx.fillRect(x + 18, y - 44, 20, 4);
+  ctx.fillStyle = 'rgba(244, 232, 224, 0.25)';
+  ctx.beginPath();
+  ctx.arc(x + 30, y - 50, 5.5, 0, Math.PI * 2);
+  ctx.arc(x + 37, y - 58, 7, 0, Math.PI * 2);
+  ctx.arc(x + 45, y - 66, 8.5, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Pitched warm terracotta tiled roof
+  ctx.fillStyle = '#8e4033';
+  ctx.beginPath();
+  ctx.moveTo(x - 8, y + 4);
+  ctx.lineTo(x + 16, y - 30);
+  ctx.lineTo(x + w - 16, y - 30);
+  ctx.lineTo(x + w + 8, y + 4);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = '#57241c';
+  ctx.lineWidth = 1.6;
+  ctx.stroke();
+
+  // Roof tile ridge lines
+  ctx.strokeStyle = 'rgba(255, 210, 175, 0.16)';
+  ctx.lineWidth = 1;
+  for (let ty = y - 22; ty < y; ty += 7) {
+    ctx.beginPath();
+    ctx.moveTo(x + 8, ty);
+    ctx.lineTo(x + w - 8, ty);
+    ctx.stroke();
+  }
+
+  // Bakery signboard
+  drawSignboard(ctx, x + 28, y + 56, 62, 16, 'BAKERY', '#3d281f', '#eab667', '#fff2d6');
+
+  // Arched bakery doorway on left side
+  ctx.fillStyle = '#4c3022';
+  ctx.beginPath();
+  ctx.arc(x + 25, y + 86, 11, Math.PI, 0);
+  ctx.lineTo(x + 36, y + h);
+  ctx.lineTo(x + 14, y + h);
+  ctx.closePath();
+  ctx.fill();
+  drawWindow(ctx, x + 19, y + 82, 12, 15, {
+    panesX: 2,
+    panesY: 2,
+    frameColor: '#3a2216',
+    sillColor: '#5c3c29',
+    glow: false,
+  });
+
+  // Glowing lower pastry showcase window
+  drawWindow(ctx, x + 48, y + 76, 56, 30, {
+    glassTop: '#ffe9a6',
+    glassBottom: '#f2a94b',
+    frameColor: '#482d1f',
+    sillColor: '#6d4732',
+    panesX: 3,
+    panesY: 2,
+  });
+
+  // Golden loaves visible inside lower bakery window
+  ctx.fillStyle = '#c8722c';
+  ctx.beginPath();
+  ctx.ellipse(x + 59, y + 101, 6.5, 4, 0, Math.PI, 0);
+  ctx.ellipse(x + 76, y + 101, 7, 4.2, 0, Math.PI, 0);
+  ctx.ellipse(x + 93, y + 101, 6.2, 3.8, 0, Math.PI, 0);
+  ctx.fill();
+
+  // Upper bakery center window directly above flower box at (336, 212)
+  drawWindow(ctx, 319, 174, 34, 30, {
+    glassTop: '#ffeba8',
+    glassBottom: '#f5ad4e',
+    frameColor: '#4a2e20',
+    sillColor: '#5d3d2c',
+    panesX: 2,
+    panesY: 2,
+    shutterColor: '#33655b',
+  });
+
+  // DIFFERENCE h3 (x: 336, y: 212, r: 26): Bakery window flower box
+  // Wooden planter trough sits at x: 315..357, y: 207..219 (center 336, 212)
+  ctx.fillStyle = '#6d442b';
+  ctx.fillRect(315, 208, 42, 11);
+  ctx.strokeStyle = '#3d2415';
+  ctx.lineWidth = 1.2;
+  ctx.strokeRect(315, 208, 42, 11);
+  ctx.fillStyle = '#472a19';
+  ctx.fillRect(317, 209.5, 38, 2.5);
+
+  if (!isRight) {
+    // Lush overflowing foliage and vibrant blooms on left panel
+    const leafSpots = [
+      [320, 207, 6.5],
+      [328, 204, 7.5],
+      [336, 205, 8],
+      [344, 204, 7.5],
+      [352, 207, 6.5],
+      [324, 211, 5.2],
+      [348, 211, 5.2],
+    ];
+    for (const [lx, ly, lr] of leafSpots) {
+      ctx.fillStyle = '#2d7a47';
+      ctx.beginPath();
+      ctx.arc(lx, ly, lr, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#43a05d';
+      ctx.beginPath();
+      ctx.arc(lx - 1, ly - 1.5, lr * 0.65, 0, Math.PI * 2);
       ctx.fill();
     }
+
+    // Colorful blossoms (crimson, gold, magenta, ivory)
     const blooms = [
-      [322, 204, '#ff5c6c'],
-      [330, 202, '#ffd94a'],
-      [338, 204, '#ff6f91'],
-      [346, 202, '#ffd94a'],
-      [352, 205, '#ff5c6c'],
+      [321, 205, '#ff4d6d'],
+      [327, 201, '#ffd166'],
+      [334, 204, '#ff595e'],
+      [340, 200, '#fff3b0'],
+      [346, 204, '#ff4d8d'],
+      [352, 206, '#ffd166'],
+      [331, 209, '#ff758f'],
+      [343, 209, '#ffe066'],
     ];
     for (const [bx, by, col] of blooms) {
       ctx.fillStyle = col;
       ctx.beginPath();
-      ctx.arc(bx, by, 3, 0, Math.PI * 2);
+      ctx.arc(bx, by, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#fff9d6';
+      ctx.beginPath();
+      ctx.arc(bx, by, 1.1, 0, Math.PI * 2);
       ctx.fill();
     }
-  }
-
-  // Bakery signboard
-  drawSignboard(ctx, 336, 229, 82, 17, '#4f2c22', '#e9c882', '#fdf2dc', 'BAKERY');
-  // Ground floor bakery display window & door
-  drawWindow(ctx, 336, 245, 48, 32, { glass: '#ffd573', lit: true });
-  // Bread loaves visible inside display window
-  ctx.fillStyle = '#b97134';
-  ctx.beginPath();
-  ctx.ellipse(350, 272, 7, 4, 0, 0, Math.PI * 2);
-  ctx.ellipse(366, 272, 7, 4, 0, 0, Math.PI * 2);
-  ctx.fill();
-  // Door
-  ctx.fillStyle = '#4e3026';
-  roundRectPath(ctx, 286, 245, 34, 45, 3);
-  ctx.fill();
-  ctx.fillStyle = '#ffd980';
-  ctx.fillRect(292, 251, 22, 16);
-  ctx.fillStyle = '#e5bd69';
-  ctx.beginPath();
-  ctx.arc(314, 272, 2, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
-
-  // --- Building C: Blue Boathouse & Clock Tower (right) ---
-  ctx.save();
-  // Clock tower shaft
-  ctx.fillStyle = '#426b8c';
-  ctx.fillRect(466, 98, 60, 74);
-  // Tower clapboard lines
-  ctx.strokeStyle = 'rgba(25, 44, 66, 0.35)';
-  ctx.lineWidth = 1;
-  for (let ty = 106; ty < 170; ty += 8) {
+  } else {
+    // Right panel: bare empty wooden flower box with dark soil mound only
+    ctx.fillStyle = '#2f1e14';
     ctx.beginPath();
-    ctx.moveTo(466, ty);
-    ctx.lineTo(526, ty);
-    ctx.stroke();
+    ctx.ellipse(336, 208.5, 17, 2.4, 0, Math.PI, 0);
+    ctx.fill();
   }
-  // Tower spire roof & weathervane
-  ctx.fillStyle = '#2b3d54';
+
+  ctx.restore();
+}
+
+function drawFishStall(ctx, isRight) {
+  const x = 146;
+  const w = 104;
+  const counterY = 256;
+  const baseY = 284;
+
+  ctx.save();
+  // Rear timber canopy posts & dark interior recess
+  ctx.fillStyle = '#2a3342';
+  ctx.fillRect(x + 8, 224, w - 16, baseY - 224);
+
+  // Stall wooden posts
+  ctx.fillStyle = '#5c3c28';
+  ctx.fillRect(x + 6, 222, 6, baseY - 222);
+  ctx.fillRect(x + w - 12, 222, 6, baseY - 222);
+
+  // Fishmonger standing behind counter
+  drawPerson(ctx, x + 70, counterY + 22, {
+    scale: 0.78,
+    coatColor: '#3a6d8c',
+    scarfColor: '#f2e8cf',
+    hatColor: '#25394a',
+  });
+
+  // Wooden counter front
+  ctx.fillStyle = '#8b5d3b';
+  ctx.fillRect(x + 4, counterY, w - 8, baseY - counterY);
+  ctx.strokeStyle = '#4a2e1c';
+  ctx.lineWidth = 1.4;
+  ctx.strokeRect(x + 4, counterY, w - 8, baseY - counterY);
+
+  // Slanted ice bed & fresh silver fish on display
+  ctx.fillStyle = '#d6eef8';
   ctx.beginPath();
-  ctx.moveTo(458, 100);
-  ctx.lineTo(496, 62);
-  ctx.lineTo(534, 100);
+  ctx.moveTo(x + 8, counterY);
+  ctx.lineTo(x + w - 8, counterY);
+  ctx.lineTo(x + w - 12, counterY - 7);
+  ctx.lineTo(x + 12, counterY - 7);
   ctx.closePath();
   ctx.fill();
-  ctx.strokeStyle = '#d9b56c';
-  ctx.lineWidth = 1.6;
-  ctx.beginPath();
-  ctx.moveTo(496, 62);
-  ctx.lineTo(496, 46);
-  ctx.moveTo(488, 52);
-  ctx.lineTo(506, 52);
-  ctx.stroke();
 
-  // DIFF h5: Clock tower hands (3:00 on Left vs 8:25 on Right)
-  if (!isRight) {
-    drawClockFace(ctx, 496, 132, 19, 0, -Math.PI / 2, { glow: true });
-  } else {
-    drawClockFace(ctx, 496, 132, 19, (Math.PI * 5) / 6, Math.PI / 3, { glow: true });
-  }
-
-  // Main boathouse body
-  ctx.fillStyle = '#3b6588';
-  ctx.fillRect(408, 168, 166, 122);
-  for (let by = 178; by < 288; by += 9) {
-    ctx.strokeStyle = 'rgba(22, 42, 62, 0.32)';
+  for (const fx of [x + 24, x + 40, x + 56, x + 76]) {
+    ctx.fillStyle = '#6f8ea6';
     ctx.beginPath();
-    ctx.moveTo(408, by);
-    ctx.lineTo(574, by);
-    ctx.stroke();
+    ctx.ellipse(fx, counterY - 3.5, 6.2, 2.4, -0.15, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(fx + 5, counterY - 4);
+    ctx.lineTo(fx + 9.5, counterY - 6.5);
+    ctx.lineTo(fx + 9.5, counterY - 1.5);
+    ctx.closePath();
+    ctx.fill();
   }
-  // White corner trims
-  ctx.fillStyle = '#e7edf2';
-  ctx.fillRect(408, 168, 5, 122);
-  ctx.fillRect(569, 168, 5, 122);
-  // Roof overhang
-  ctx.fillStyle = '#2a3c52';
-  ctx.fillRect(402, 164, 178, 9);
-  // Boathouse windows & double boat doors
-  drawWindow(ctx, 424, 184, 28, 28, { glass: '#ffd984', lit: true });
-  // Double barn boat doors
-  ctx.fillStyle = '#284561';
-  ctx.fillRect(474, 206, 84, 84);
-  ctx.strokeStyle = '#dde7ee';
-  ctx.lineWidth = 2.2;
-  ctx.strokeRect(474, 206, 42, 84);
-  ctx.strokeRect(516, 206, 42, 84);
-  // Cross braces on doors
-  ctx.lineWidth = 1.6;
-  ctx.beginPath();
-  ctx.moveTo(476, 208);
-  ctx.lineTo(514, 288);
-  ctx.moveTo(514, 208);
-  ctx.lineTo(476, 288);
-  ctx.moveTo(518, 208);
-  ctx.lineTo(556, 288);
-  ctx.moveTo(556, 208);
-  ctx.lineTo(518, 288);
-  ctx.stroke();
 
-  // DIFF h6: Life preserver ring on blue boathouse wall (present on Left, missing on Right)
-  if (!isRight) {
-    drawLifeRing(ctx, 438, 238, 13);
-  }
+  // Stall signboard
+  drawSignboard(ctx, x + 22, counterY + 6, 60, 15, 'FRESH FISH', '#1e3a52', '#e2b462', '#f7f1df');
+
+  // Hanging lantern under stall eaves
+  drawLantern(ctx, x + 22, 246, 5.5, '#ffb44c', 'rgba(255, 200, 95, 0.55)');
+
+  // DIFFERENCE h2 (x: 198, y: 229, r: 34): Fish stall awning stripes
+  const stripePrimary = isRight ? '#2176ae' : '#d6453a';
+  drawAwning(ctx, x, 214, w, 30, stripePrimary, '#f6ecd6', 8);
+
+  // Barrels & crates flanking the stall
+  drawBarrel(ctx, 118, 258, 20, 26, '#7a4b2a');
+  drawCrate(ctx, 134, 268, 20, 16, '#be8b54', '#865b2e');
   ctx.restore();
+}
 
-  // 6. Festoon string of hanging warm harbor lanterns across buildings
-  ctx.save();
-  ctx.strokeStyle = '#25212b';
-  ctx.lineWidth = 1.4;
-  ctx.beginPath();
-  ctx.moveTo(122, 166);
-  ctx.quadraticCurveTo(260, 192, 408, 170);
-  ctx.quadraticCurveTo(492, 186, 574, 168);
-  ctx.stroke();
-  const lanternPts = [
-    [154, 175], [202, 180], [250, 182], [298, 180], [348, 176], [392, 172], [446, 176], [500, 178], [548, 173],
-  ];
-  for (let i = 0; i < lanternPts.length; i++) {
-    const [lx, ly] = lanternPts[i];
-    drawLantern(ctx, lx, ly + 5, 4.2, i % 2 === 0 ? '#ffcf6b' : '#ff9b6a', 'rgba(255, 195, 95, 0.35)');
-  }
-  ctx.restore();
+function drawQuayAndWater(ctx, w, h, isRight) {
+  const quayTop = 274;
+  const waterTop = 316;
 
-  // 7. Cobblestone Quay & Wooden Pier
   ctx.save();
-  // Stone quay surface
-  ctx.fillStyle = '#736c70';
-  ctx.fillRect(0, 288, w, 34);
-  // Deterministic cobblestones
-  const rng = makeRng(2026);
-  for (let row = 0; row < 3; row++) {
-    for (let cx = 4; cx < w; cx += 22) {
-      const ox = (row % 2) * 10 + (rng() - 0.5) * 3;
-      const shade = 104 + Math.floor(rng() * 24);
-      ctx.fillStyle = `rgb(${shade}, ${shade - 4}, ${shade + 2})`;
-      roundRectPath(ctx, cx + ox, 291 + row * 9, 17, 7, 2);
-      ctx.fill();
+  // Cobblestone quay promenade
+  const quayGrad = ctx.createLinearGradient(0, quayTop, 0, waterTop);
+  quayGrad.addColorStop(0, '#5a6173');
+  quayGrad.addColorStop(0.7, '#495062');
+  quayGrad.addColorStop(1, '#363d4d');
+  ctx.fillStyle = quayGrad;
+  ctx.fillRect(0, quayTop, w, waterTop - quayTop);
+
+  // Subtle deterministic cobblestone blocks
+  const rng = makeRng(8207);
+  for (let row = 0; row < 4; row++) {
+    const cy = quayTop + 4 + row * 9;
+    for (let cx = (row % 2) * 14; cx < w; cx += 28) {
+      const shade = 0.04 + rng() * 0.08;
+      ctx.fillStyle = `rgba(255,255,255,${shade.toFixed(3)})`;
+      ctx.fillRect(cx + 1, cy, 24, 6);
     }
   }
-  // Stone seawall edge
-  ctx.fillStyle = '#47434d';
-  ctx.fillRect(0, 320, w, 12);
-  ctx.fillStyle = '#312f3b';
-  ctx.fillRect(0, 330, w, 5);
 
-  // Wooden pier jutting out center-right
-  ctx.fillStyle = '#6c4932';
-  ctx.fillRect(282, 324, 118, 22);
-  ctx.strokeStyle = '#452c1d';
+  // Stone harbor retaining wall along water's edge
+  ctx.fillStyle = '#313847';
+  ctx.fillRect(0, waterTop - 10, w, 14);
+  ctx.fillStyle = '#6f778a';
+  ctx.fillRect(0, waterTop - 12, w, 4);
+
+  // Stone masonry dividers along quay edge
+  ctx.strokeStyle = 'rgba(18, 22, 32, 0.55)';
   ctx.lineWidth = 1.4;
-  for (let px = 288; px < 398; px += 10) {
+  for (let sx = 0; sx < w; sx += 36) {
     ctx.beginPath();
-    ctx.moveTo(px, 324);
-    ctx.lineTo(px, 346);
+    ctx.moveTo(sx, waterTop - 10);
+    ctx.lineTo(sx, waterTop + 4);
     ctx.stroke();
   }
-  // Pier pilings in water
-  ctx.fillStyle = '#432c1f';
-  for (const px of [288, 338, 390]) {
-    ctx.fillRect(px, 345, 7, 22);
-  }
 
-  // Mooring bollards
-  ctx.fillStyle = '#4e3528';
-  roundRectPath(ctx, 76, 300, 16, 22, 3);
-  ctx.fill();
-  ctx.fillStyle = '#6c4b39';
-  ctx.fillRect(73, 299, 22, 5);
-  // Rope coil around bollard
-  ctx.strokeStyle = '#c8a878';
-  ctx.lineWidth = 2.4;
+  // Iron dockside streetlamp on far right quay
+  ctx.fillStyle = '#202736';
+  ctx.fillRect(548, 224, 4, 68);
+  ctx.fillRect(543, 288, 14, 5);
   ctx.beginPath();
-  ctx.moveTo(76, 313);
-  ctx.lineTo(92, 313);
-  ctx.moveTo(76, 317);
-  ctx.lineTo(92, 317);
+  ctx.arc(550, 224, 7, Math.PI, 0);
+  ctx.strokeStyle = '#202736';
+  ctx.lineWidth = 2.2;
+  ctx.stroke();
+  drawLantern(ctx, 542, 232, 6, '#ffcb6b', 'rgba(255, 212, 110, 0.62)', 'round');
+
+  // Festoon lantern garland draped across the market quay
+  ctx.strokeStyle = 'rgba(30, 35, 48, 0.72)';
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.moveTo(150, 216);
+  ctx.quadraticCurveTo(214, 200, 276, 198);
+  ctx.quadraticCurveTo(336, 214, 396, 198);
+  ctx.quadraticCurveTo(432, 212, 466, 196);
   ctx.stroke();
 
-  // DIFF h1: Perched seagull on left wooden bollard (present on Left, missing on Right)
-  if (!isRight) {
-    drawSeagull(ctx, 84, 288, 1.05, 1);
+  const festoon = [
+    [182, 209, '#ff9f43'],
+    [224, 203, '#ff6b6b'],
+    [262, 201, '#ffd166'],
+    [308, 206, '#ff9f43'],
+    [364, 206, '#ffd166'],
+    [432, 205, '#ff7b54'],
+  ];
+  for (const [lx, ly, col] of festoon) {
+    drawLantern(ctx, lx, ly + 4, 4.2, col, 'rgba(255, 206, 110, 0.42)', 'round');
   }
 
-  // Quay barrel & wooden crate cluster
-  drawBarrel(ctx, 248, 302, 22, 28);
-  drawCrate(ctx, 272, 296, 24, 22, '#a77242');
+  // Harbor strollers on right side of quay
+  drawPerson(ctx, 376, 294, {
+    scale: 0.88,
+    coatColor: '#9c3d46',
+    scarfColor: '#f7d894',
+    hairColor: '#2c1e18',
+  });
+  drawPerson(ctx, 524, 296, {
+    scale: 0.85,
+    coatColor: '#2e5d6b',
+    hatColor: '#3a4659',
+    scarfColor: '#e9b86c',
+  });
 
-  // DIFF h4: Harbor cat sits on barrel (Left) vs moved onto crate beside it (Right)
+  // Wooden mooring bollards on the quay edge
+  const drawBollard = (bx, by) => {
+    ctx.fillStyle = '#4e3424';
+    ctx.fillRect(bx - 7, by, 14, 22);
+    ctx.fillStyle = '#6c4932';
+    ctx.fillRect(bx - 7, by, 5, 22);
+    ctx.fillStyle = '#382317';
+    ctx.fillRect(bx - 9, by - 3, 18, 5);
+    // Coiled mooring rope around post
+    ctx.strokeStyle = '#c8aa78';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(bx - 7, by + 11);
+    ctx.lineTo(bx + 7, by + 13);
+    ctx.moveTo(bx - 7, by + 15);
+    ctx.lineTo(bx + 7, by + 17);
+    ctx.stroke();
+  };
+  drawBollard(26, 294);
+  drawBollard(84, 300); // Bollard supporting h1 seagull
+  drawBollard(324, 298);
+
+  // DIFFERENCE h1 (x: 84, y: 290, r: 26): Perched seagull on bollard (missing on right panel)
   if (!isRight) {
-    drawCat(ctx, 248, 280);
+    drawSeagull(ctx, 84, 289, 1.05, 'perched', 1);
+  }
+
+  // DIFFERENCE h4 (x: 248, y: 280, altX: 284, altY: 288, r: 26): Moved harbor cat
+  const catX = isRight ? 284 : 248;
+  const catY = isRight ? 288 : 280;
+  drawCat(ctx, catX, catY, 0.92, '#df823b', '#fbe2c0');
+
+  // Deep harbor water basin
+  const waterGrad = ctx.createLinearGradient(0, waterTop, 0, h);
+  waterGrad.addColorStop(0, '#1f3754');
+  waterGrad.addColorStop(0.35, '#192d47');
+  waterGrad.addColorStop(0.75, '#132238');
+  waterGrad.addColorStop(1, '#0d1829');
+  ctx.fillStyle = waterGrad;
+  ctx.fillRect(0, waterTop, w, h - waterTop);
+
+  // Warm sunset & quay lantern reflections in water
+  drawGlow(ctx, 118, waterTop + 26, 92, 'rgba(244, 166, 98, 0.28)');
+  drawGlow(ctx, 336, waterTop + 22, 68, 'rgba(255, 200, 108, 0.24)');
+  drawGlow(ctx, 542, waterTop + 28, 60, 'rgba(255, 204, 105, 0.28)');
+
+  drawWaterRipples(ctx, 6, waterTop + 6, w - 12, h - waterTop - 12, 58, 9137, [
+    'rgba(255, 206, 134, 0.26)',
+    'rgba(164, 206, 240, 0.18)',
+    'rgba(255, 232, 180, 0.2)',
+  ]);
+
+  // Moored foreground sailboat on left-center water (sail spans h7 at 186, 356)
+  drawHarborSailboat(ctx, isRight);
+
+  // Small wooden rowboat moored near right quay
+  drawRowboat(ctx, 468, 374);
+
+  // Wooden piling & floating harbor buoy on far right foreground
+  ctx.fillStyle = '#3b271c';
+  ctx.fillRect(566, 332, 14, 72);
+  ctx.fillStyle = '#533828';
+  ctx.fillRect(566, 332, 5, 72);
+  ctx.fillStyle = '#d4523b';
+  ctx.beginPath();
+  ctx.arc(366, 392, 6.5, Math.PI, 0);
+  ctx.fill();
+  ctx.fillStyle = '#f4f0e4';
+  ctx.fillRect(360, 391, 12, 3);
+  ctx.restore();
+}
+
+function drawHarborSailboat(ctx, isRight) {
+  ctx.save();
+  const mastX = 160;
+  const hullY = 402;
+
+  // Water reflection under hull
+  ctx.fillStyle = 'rgba(10, 18, 32, 0.45)';
+  ctx.beginPath();
+  ctx.ellipse(174, hullY + 14, 62, 10, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Mast and boom
+  ctx.strokeStyle = '#4e3524';
+  ctx.lineWidth = 3.4;
+  ctx.beginPath();
+  ctx.moveTo(mastX, hullY);
+  ctx.lineTo(mastX, 304);
+  ctx.stroke();
+
+  // Jib sail (left of mast)
+  ctx.fillStyle = '#eadcc2';
+  ctx.beginPath();
+  ctx.moveTo(mastX - 2, 314);
+  ctx.quadraticCurveTo(mastX - 28, 354, mastX - 46, 386);
+  ctx.lineTo(mastX - 2, 386);
+  ctx.closePath();
+  ctx.fill();
+
+  // Main sail (right of mast, centered around 186, 356)
+  const sailGrad = ctx.createLinearGradient(mastX, 308, mastX + 68, 392);
+  sailGrad.addColorStop(0, '#fcf3df');
+  sailGrad.addColorStop(1, '#e8d4b2');
+  ctx.fillStyle = sailGrad;
+  ctx.beginPath();
+  ctx.moveTo(mastX + 2, 308);
+  ctx.quadraticCurveTo(mastX + 54, 340, mastX + 68, 388);
+  ctx.lineTo(mastX + 2, 388);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(92, 72, 52, 0.35)';
+  ctx.lineWidth = 1.2;
+  ctx.stroke();
+
+  // Boom spar
+  ctx.strokeStyle = '#5c3f2b';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(mastX, 388);
+  ctx.lineTo(mastX + 70, 388);
+  ctx.stroke();
+
+  // Masthead pennant
+  ctx.fillStyle = '#e05a47';
+  ctx.beginPath();
+  ctx.moveTo(mastX, 304);
+  ctx.lineTo(mastX + 18, 308);
+  ctx.lineTo(mastX, 313);
+  ctx.closePath();
+  ctx.fill();
+
+  // DIFFERENCE h7 (x: 186, y: 356, r: 28): Sailboat emblem
+  const ex = 186;
+  const ey = 356;
+  if (!isRight) {
+    // Bold crimson maritime anchor emblem
+    ctx.strokeStyle = '#c9382b';
+    ctx.fillStyle = '#c9382b';
+    ctx.lineWidth = 2.6;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.arc(ex, ey - 9, 3.2, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(ex, ey - 5.5);
+    ctx.lineTo(ex, ey + 11);
+    ctx.moveTo(ex - 7.5, ey - 1.5);
+    ctx.lineTo(ex + 7.5, ey - 1.5);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(ex, ey + 2.5, 9.5, 0.22 * Math.PI, 0.78 * Math.PI);
+    ctx.stroke();
   } else {
-    drawCat(ctx, 284, 288);
+    // Deep navy 5-point nautical compass star emblem
+    ctx.fillStyle = '#1e4273';
+    ctx.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const a = -Math.PI / 2 + (i * Math.PI) / 5;
+      const rad = i % 2 === 0 ? 12.5 : 5.2;
+      const px = ex + Math.cos(a) * rad;
+      const py = ey + Math.sin(a) * rad;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#fcf3df';
+    ctx.beginPath();
+    ctx.arc(ex, ey, 2.6, 0, Math.PI * 2);
+    ctx.fill();
   }
 
-  // Baker standing near bakery door
-  drawPerson(ctx, 314, 290, { coat: '#f4efe6', pants: '#3e4252', hat: '#ffffff', scale: 0.92 });
-  // Fisherman on wooden pier with fishing rod
-  drawPerson(ctx, 344, 326, { coat: '#e5b32e', pants: '#273b54', hat: '#d69e1d', scarf: '#b83c3c', scale: 1.02 });
-  ctx.strokeStyle = '#5d4230';
+  // Painted wooden hull
+  ctx.fillStyle = '#25425e';
+  ctx.beginPath();
+  ctx.moveTo(108, 394);
+  ctx.lineTo(238, 394);
+  ctx.quadraticCurveTo(228, 416, 206, 418);
+  ctx.lineTo(132, 418);
+  ctx.quadraticCurveTo(116, 414, 108, 394);
+  ctx.closePath();
+  ctx.fill();
+
+  // Warm cream hull trim stripe & crimson waterline
+  ctx.strokeStyle = '#f2e3c6';
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  ctx.moveTo(112, 400);
+  ctx.lineTo(234, 400);
+  ctx.stroke();
+  ctx.fillStyle = '#b93f32';
+  ctx.fillRect(128, 413, 82, 4);
+
+  // Small cabin & portholes
+  ctx.fillStyle = '#f4ead6';
+  ctx.fillRect(142, 386, 38, 8);
+  ctx.fillStyle = '#ffd06b';
+  ctx.beginPath();
+  ctx.arc(152, 390, 2.2, 0, Math.PI * 2);
+  ctx.arc(168, 390, 2.2, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Waterline ripple strokes around hull
+  ctx.strokeStyle = 'rgba(204, 228, 248, 0.36)';
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.moveTo(118, 419);
+  ctx.lineTo(222, 419);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawRowboat(ctx, x, y) {
+  ctx.save();
+  ctx.fillStyle = 'rgba(8, 16, 28, 0.38)';
+  ctx.beginPath();
+  ctx.ellipse(x + 2, y + 10, 38, 6.5, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = '#8b4931';
+  ctx.beginPath();
+  ctx.moveTo(x - 36, y);
+  ctx.lineTo(x + 38, y - 2);
+  ctx.quadraticCurveTo(x + 30, y + 12, x + 18, y + 13);
+  ctx.lineTo(x - 20, y + 13);
+  ctx.quadraticCurveTo(x - 32, y + 11, x - 36, y);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.strokeStyle = '#f2dec0';
+  ctx.lineWidth = 1.8;
+  ctx.beginPath();
+  ctx.moveTo(x - 34, y + 2);
+  ctx.lineTo(x + 36, y);
+  ctx.stroke();
+
+  // Wooden thwarts & resting oar
+  ctx.fillStyle = '#5c3422';
+  ctx.fillRect(x - 14, y - 1, 28, 3);
+  ctx.strokeStyle = '#d4a36a';
   ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.moveTo(351, 325);
-  ctx.lineTo(408, 306);
+  ctx.moveTo(x - 16, y + 1);
+  ctx.lineTo(x + 24, y - 6);
   ctx.stroke();
-  ctx.strokeStyle = 'rgba(230, 238, 248, 0.55)';
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.moveTo(408, 306);
-  ctx.lineTo(414, 376);
-  ctx.stroke();
-  // Floating red bobber
-  ctx.fillStyle = '#e54848';
-  ctx.beginPath();
-  ctx.arc(414, 376, 3, 0, Math.PI * 2);
-  ctx.fill();
   ctx.restore();
+}
 
-  // 8. Water reflections & ripples
+/** Render Level 1 (Harbor Market at Dusk) into logical 600x450 canvas space. */
+export function drawHarborScene(ctx, w, h, isRight) {
   ctx.save();
-  // Warm building & lantern glow streaks in water
-  for (const [rx, rw, col] of [
-    [136, 118, 'rgba(245, 165, 98, 0.16)'],
-    [295, 96, 'rgba(255, 206, 116, 0.2)'],
-    [468, 72, 'rgba(246, 202, 120, 0.16)'],
-  ]) {
-    ctx.fillStyle = col;
-    ctx.fillRect(rx, 336, rw, 84);
-  }
-  drawWaterRipples(ctx, 8, 336, w - 16, h - 342, 58, 707, 'rgba(255, 214, 146, 0.34)', 'rgba(135, 178, 224, 0.22)');
-  ctx.restore();
-
-  // 9. Foreground Boats
-  // --- Red-hulled Sailboat (bottom-left) ---
-  ctx.save();
-  // Water shadow under hull
-  ctx.fillStyle = 'rgba(10, 18, 34, 0.45)';
-  ctx.beginPath();
-  ctx.ellipse(168, 405, 62, 9, 0, 0, Math.PI * 2);
-  ctx.fill();
-  // Mast & rigging
-  ctx.strokeStyle = '#62412c';
-  ctx.lineWidth = 3.2;
-  ctx.beginPath();
-  ctx.moveTo(166, 384);
-  ctx.lineTo(166, 294);
-  ctx.stroke();
-  // Masthead pennant
-  ctx.fillStyle = '#f2be42';
-  ctx.beginPath();
-  ctx.moveTo(167, 295);
-  ctx.lineTo(186, 300);
-  ctx.lineTo(167, 305);
-  ctx.closePath();
-  ctx.fill();
-  // Mainsail (right of mast)
-  ctx.fillStyle = '#f5eedc';
-  ctx.beginPath();
-  ctx.moveTo(169, 302);
-  ctx.quadraticCurveTo(208, 336, 216, 378);
-  ctx.lineTo(169, 378);
-  ctx.closePath();
-  ctx.fill();
-  // Jib sail (left of mast)
-  ctx.fillStyle = '#e8dec6';
-  ctx.beginPath();
-  ctx.moveTo(163, 310);
-  ctx.lineTo(126, 376);
-  ctx.lineTo(163, 376);
-  ctx.closePath();
-  ctx.fill();
-
-  // DIFF h7: Golden nautical star emblem on mainsail (present on Left, missing on Right)
-  if (!isRight) {
-    drawStarEmblem(ctx, 186, 356, 11, 5, '#d98a2b');
-  }
-
-  // Hull
-  ctx.fillStyle = '#b93f3b';
-  ctx.beginPath();
-  ctx.moveTo(108, 380);
-  ctx.lineTo(228, 380);
-  ctx.lineTo(214, 404);
-  ctx.lineTo(124, 404);
-  ctx.closePath();
-  ctx.fill();
-  // Hull cream trim stripe
-  ctx.fillStyle = '#f5ebd6';
-  ctx.fillRect(113, 386, 110, 4);
-  ctx.fillStyle = '#732422';
-  ctx.fillRect(122, 400, 94, 4);
-  ctx.restore();
-
-  // --- Wooden Rowboat (bottom-right) ---
-  ctx.save();
-  ctx.fillStyle = 'rgba(10, 18, 34, 0.45)';
-  ctx.beginPath();
-  ctx.ellipse(494, 415, 56, 8, 0, 0, Math.PI * 2);
-  ctx.fill();
-  // Boat hull
-  ctx.fillStyle = '#8b5a37';
-  ctx.beginPath();
-  ctx.moveTo(438, 392);
-  ctx.lineTo(548, 392);
-  ctx.lineTo(532, 414);
-  ctx.lineTo(454, 414);
-  ctx.closePath();
-  ctx.fill();
-  // Trim & benches
-  ctx.fillStyle = '#c9935f';
-  ctx.fillRect(438, 390, 110, 4);
-  ctx.fillStyle = '#5c3a23';
-  ctx.fillRect(468, 394, 14, 4);
-  ctx.fillRect(504, 394, 14, 4);
-  // Resting oars
-  ctx.strokeStyle = '#d4aa74';
-  ctx.lineWidth = 2.6;
-  ctx.beginPath();
-  ctx.moveTo(466, 392);
-  ctx.lineTo(532, 382);
-  ctx.stroke();
-  // Bow lantern
-  drawLantern(ctx, 444, 383, 4.5, '#ffd46d', 'rgba(255, 200, 95, 0.45)');
+  drawDuskBackdrop(ctx, w);
+  drawClockTower(ctx, isRight);
+  drawBoathouse(ctx, isRight);
+  drawBakery(ctx, isRight);
+  drawFishStall(ctx, isRight);
+  drawQuayAndWater(ctx, w, h, isRight);
   ctx.restore();
 }
