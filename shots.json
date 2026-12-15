@@ -1,0 +1,6 @@
+[
+  { "name": "1-harbor-midgame.jpg", "query": "?demo=1&level=1&found=3" },
+  { "name": "2-station-hint.jpg", "query": "?demo=1&level=2&found=3&hint=1" },
+  { "name": "3-festival-midgame.jpg", "query": "?demo=1&level=3&found=4&cursor=1" },
+  { "name": "4-level-complete.jpg", "query": "?demo=1&level=1&win=1" }
+]
